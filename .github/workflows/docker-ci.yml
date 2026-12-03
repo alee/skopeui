@@ -14,6 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch pinned API source
+        run: |
+          git init "$RUNNER_TEMP/skope-api"
+          git -C "$RUNNER_TEMP/skope-api" fetch --depth=1 https://github.com/openskope/skope-api.git "$(cat app/contracts/skope-api.revision)"
+      - name: Check time-series contract against pinned OpenAPI
+        run: make check-api-contract SKOPE_API_CHECKOUT="$RUNNER_TEMP/skope-api"
       - name: Generate citation assets
         run: make citations
       - name: Run complete type checking and test suite

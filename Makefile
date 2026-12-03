@@ -126,3 +126,10 @@ deps-web-assets: check-environment ##- Import shared web content/styles from an 
 	$(TEST_COMPOSE) build web
 	@trap '$(TEST_COMPOSE) down --remove-orphans' EXIT INT TERM; \
 		sh scripts/import-web-assets.sh $(TEST_COMPOSE) run --rm --no-deps -T --user "$$(id -u):$$(id -g)" -e HOME=/tmp
+
+.PHONY: check-api-contract update-api-contract
+check-api-contract: ##- Compare UI schema and types with the pinned API OpenAPI
+	bash scripts/api-contract.sh check
+
+update-api-contract: ##- Regenerate UI schema and types from the pinned API OpenAPI
+	bash scripts/api-contract.sh update

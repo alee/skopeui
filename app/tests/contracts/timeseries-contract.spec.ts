@@ -8,6 +8,7 @@ import {
   parseTimeseriesRequest,
   validateSavedAnalysisDataset,
 } from "@/utils/savedAnalysis";
+import geometryContract from "@/tests/fixtures/geometry-contract.json";
 import metadata from "@/tests/fixtures/metadata-1.0.0.json";
 import multipolygonRequest from "@/tests/fixtures/saved-analysis-multipolygon.json";
 import type { Dataset } from "@/types/metadata";
@@ -29,6 +30,22 @@ describe("time-series contract", () => {
       ),
     ).toBe(await generateTimeseriesTypes());
   });
+
+  it.each(geometryContract.cases)(
+    "validates the API geometry case: $name",
+    (testCase) => {
+      const input = {
+        ...geometryContract.request,
+        selected_area: testCase.geometry,
+      };
+      if (testCase.accepted)
+        expect(parseTimeseriesRequest(input).selected_area).toEqual(
+          testCase.geometry,
+        );
+      else
+        expect(() => parseTimeseriesRequest(input)).toThrow(/Invalid request/);
+    },
+  );
 
   it("retains the raw saved-request format and supplies neutral options for older files", () => {
     const parsed = parseSavedAnalysis(savedRequest);

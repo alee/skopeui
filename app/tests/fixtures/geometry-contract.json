@@ -1,0 +1,160 @@
+{
+  "request": {
+    "dataset_id": "annual",
+    "variable_id": "ppt",
+    "time_range": null,
+    "zonal_statistic": "mean",
+    "transform": {
+      "type": "NoTransform"
+    },
+    "requested_series_options": [
+      {
+        "name": "Original",
+        "smoother": {
+          "type": "NoSmoother"
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "bare point",
+      "accepted": true,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-108, 37]
+      }
+    },
+    {
+      "name": "bare multipolygon",
+      "accepted": true,
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [-108, 37],
+              [-107, 37],
+              [-107, 38],
+              [-108, 37]
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "wrapped polygon",
+      "accepted": true,
+      "geometry": {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [-108, 37],
+              [-107, 37],
+              [-107, 38],
+              [-108, 37]
+            ]
+          ]
+        },
+        "properties": {}
+      }
+    },
+    {
+      "name": "multiple supported features",
+      "accepted": true,
+      "geometry": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "geometry": {
+              "type": "Point",
+              "coordinates": [-108, 37]
+            },
+            "properties": {}
+          },
+          {
+            "type": "Feature",
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [-108, 37],
+                  [-107, 37],
+                  [-107, 38],
+                  [-108, 37]
+                ]
+              ]
+            },
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "name": "bare line",
+      "accepted": false,
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-108, 37],
+          [-107, 37]
+        ]
+      }
+    },
+    {
+      "name": "wrapped line",
+      "accepted": false,
+      "geometry": {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [-108, 37],
+            [-107, 37]
+          ]
+        },
+        "properties": {}
+      }
+    },
+    {
+      "name": "wrapped null",
+      "accepted": false,
+      "geometry": {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {}
+      }
+    },
+    {
+      "name": "unsupported collection member",
+      "accepted": false,
+      "geometry": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "geometry": {
+              "type": "Point",
+              "coordinates": [-108, 37]
+            },
+            "properties": {}
+          },
+          {
+            "type": "Feature",
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [
+                [-108, 37],
+                [-107, 37]
+              ]
+            },
+            "properties": {}
+          }
+        ]
+      }
+    }
+  ]
+}
