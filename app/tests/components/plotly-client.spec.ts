@@ -99,7 +99,10 @@ it("rejects a rendered plot whose data does not match the captured analysis", as
 it("updates only the marker without replacing traces or the user's zoom", async () => {
   const data = [{ x: [1, 2], y: [10, 20] }];
   const layout = { xaxis: { range: [1, 2] as [number, number] } };
-  const wrapper = mount(PlotlyClient, { props: { data, layout, shapes: [] } });
+  const onApiReady = vi.fn();
+  const wrapper = mount(PlotlyClient, {
+    props: { data, layout, shapes: [], onApiReady },
+  });
   await flushPromises();
   const target = wrapper.element as any;
   target.layout.xaxis.range = [1.2, 1.8];
@@ -113,11 +116,11 @@ it("updates only the marker without replacing traces or the user's zoom", async 
   expect(plotly.relayout).toHaveBeenCalledWith(target, { shapes });
   expect(target.layout.xaxis.range).toEqual([1.2, 1.8]);
   expect(layout.xaxis.range).toEqual([1, 2]);
-  expect(wrapper.emitted("api-ready")?.[0]?.[0]).toMatchObject({
+  expect(onApiReady).toHaveBeenCalledWith({
     toImages: expect.any(Function),
   });
   wrapper.unmount();
-  expect(wrapper.emitted("api-ready")?.at(-1)).toEqual([null]);
+  expect(onApiReady).toHaveBeenLastCalledWith(null);
 });
 
 it("serializes renders and coalesces intervening data changes to the latest request", async () => {
@@ -147,7 +150,8 @@ it("serializes renders and coalesces intervening data changes to the latest requ
 });
 
 it("discards queued updates and purges after an in-flight render finishes on unmount", async () => {
-  const wrapper = mount(PlotlyClient, { props: { data: [] } });
+  const onReady = vi.fn();
+  const wrapper = mount(PlotlyClient, { props: { data: [], onReady } });
   await flushPromises();
   let finish!: () => void;
   plotly.react.mockImplementationOnce(
@@ -164,5 +168,5 @@ it("discards queued updates and purges after an in-flight render finishes on unm
   await flushPromises();
   expect(plotly.react).toHaveBeenCalledTimes(2);
   expect(plotly.purge).toHaveBeenCalledTimes(1);
-  expect(wrapper.emitted("ready")?.at(-1)).toEqual([false]);
+  expect(onReady).toHaveBeenLastCalledWith(false);
 });
