@@ -94,6 +94,32 @@ describe("extraction sharing", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("reuses a single-year result for equivalent mixed-precision bounds", async () => {
+    const result = {
+      ...RESULT,
+      series: [
+        {
+          ...RESULT.series[0]!,
+          time_range: { gte: "0103", lte: "0103" },
+          timesteps: ["0103"],
+          values: [1],
+        },
+      ],
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(respond({ job_id: "job" }))
+      .mockResolvedValueOnce(respond({ status: "SUCCESS", result }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      useExtractionStore().resolveTimeSeries({
+        ...request,
+        time_range: { gte: "0103-01-01", lte: "0103" },
+      }),
+    ).resolves.toEqual(result);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("analyzes each consumer's options after sharing the extraction", async () => {
     const completed = deferred<Response>();
     const changed: typeof request = {

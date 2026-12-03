@@ -27,6 +27,12 @@ export function resolveTemporalLabels(
   };
 }
 
+/** Only the first instant of a year can be shortened to an annual API key. */
+export function annualRangeKey(bound: string): string | undefined {
+  const year = /^(\d{4})(?:-01(?:-01(?:T00:00:00Z?)?)?)?$/.exec(bound)?.[1];
+  return year === "0000" ? undefined : year;
+}
+
 /** The year of a timestep key or ISO date: "0103" and "0103-01-01" are 103. */
 export function yearOfTimestep(key: string): number {
   return Number(key.slice(0, 4));

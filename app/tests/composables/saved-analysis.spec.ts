@@ -119,6 +119,38 @@ describe("saved analysis restoration", () => {
     },
   );
 
+  it.each([
+    { gte: "0103-01-01", lte: "0103" },
+    { gte: "0103", lte: "0103-01-01" },
+  ])(
+    "restores equivalent annual output and reference bounds %o",
+    async (range) => {
+      const transform = { type: "ZScoreFixedInterval", time_range: range };
+      await useSavedAnalysis().restore({
+        ...request,
+        time_range: range,
+        transform,
+      });
+      expect(useDatasetStore().temporalRange).toEqual([103, 103]);
+      expect(useAnalysisStore().requestData.transform).toEqual(transform);
+    },
+  );
+
+  it.each([
+    { gte: "1501-01", lte: "1500" },
+    { gte: "1500", lte: "1501-02-01" },
+  ])("rejects invalid annual bounds %o in either range", async (range) => {
+    for (const options of [
+      { time_range: range },
+      { transform: { type: "ZScoreFixedInterval", time_range: range } },
+    ]) {
+      await expect(
+        useSavedAnalysis().restore({ ...request, ...options }),
+      ).rejects.toThrow();
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("restores a downloaded MultiPolygon analysis without changing its geometry or options", async () => {
     await useSavedAnalysis().restore(multipolygonRequest);
     expect(useAnalysisStore().requestData).toEqual(multipolygonRequest);

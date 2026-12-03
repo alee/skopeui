@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import { useDatasetStore } from "@/stores/dataset";
 import { extractionIdentity, stableJson } from "@/utils/extractionIdentity";
+import { annualRangeKey } from "@/utils/timeAxis";
 import { RequestFailure } from "@/utils/requestJson";
 import { createTimeSeriesApi } from "@/utils/timeSeriesApi";
 import { useRuntimeConfig } from "nuxt/app";
@@ -20,7 +21,7 @@ function matchesBaseResult(request: RequestData, result: TimeseriesResponse) {
   if (!series) return false;
   const range = request.time_range;
   function matchesBound(bound: string, key: string) {
-    return bound === key || (key.length === 4 && bound === `${key}-01-01`);
+    return bound === key || (key.length === 4 && annualRangeKey(bound) === key);
   }
   return (
     request.zonal_statistic === result.zonal_statistic &&
@@ -28,8 +29,7 @@ function matchesBaseResult(request: RequestData, result: TimeseriesResponse) {
     stableJson(request.requested_series_options) ===
       stableJson(result.series.map((entry) => entry.options)) &&
     (!range ||
-      (range.gte <= range.lte &&
-        matchesBound(range.gte, series.time_range.gte) &&
+      (matchesBound(range.gte, series.time_range.gte) &&
         matchesBound(range.lte, series.time_range.lte)))
   );
 }
