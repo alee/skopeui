@@ -7,7 +7,16 @@ import { useExtractionStore } from "@/stores/extraction";
 import { extractionIdentity } from "@/utils/extractionIdentity";
 import { useDatasetStore } from "@/stores/dataset";
 
-const RESULT = { series: [], summary_stats: [], n_cells: 1, area: 0 };
+import { timeSeriesResponseFixture as RESULT } from "@/tests/fixtures/page-fixtures";
+import { defaultAnalysisOptions } from "@/types/api";
+
+const neutral: TimeseriesRequest = {
+  dataset_id: RESULT.dataset_id,
+  variable_id: RESULT.variable_id,
+  selected_area: { type: "Point", coordinates: [-108, 37] },
+  time_range: null,
+  ...defaultAnalysisOptions(),
+};
 
 function respond(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status });
@@ -16,13 +25,13 @@ function respond(status: number, body: unknown) {
 // Seed a previously submitted job to exercise API recovery paths.
 async function resolve(
   existingJobId: string | undefined,
-  data: Record<string, any>,
+  overrides: Partial<TimeseriesRequest>,
 ) {
   const store = useExtractionStore();
+  const data = { ...neutral, ...overrides };
   const key = extractionIdentity(data, useDatasetStore().metadata);
   if (existingJobId) store.jobIds[key] = existingJobId;
-  // Recovery tests exercise the store below the composable that validates requests.
-  const response = await store.resolveTimeSeries(data as TimeseriesRequest);
+  const response = await store.resolveTimeSeries(data);
   return { newJobId: store.jobIds[key], response };
 }
 
@@ -49,10 +58,11 @@ describe("resolveTimeSeries", () => {
       .mockResolvedValueOnce(respond(200, RESULT));
     vi.stubGlobal("fetch", fetchMock);
     const store = useExtractionStore();
-    await store.resolveTimeSeries({} as any);
+    await store.resolveTimeSeries(neutral);
     await store.resolveTimeSeries({
-      transform: { type: "NoTransform" },
-    } as any);
+      ...neutral,
+      zonal_statistic: "median",
+    });
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       "https://runtime.example.test/v3/timeseries/extract",
       "https://runtime.example.test/v3/timeseries/status/runtime-job",
@@ -159,7 +169,7 @@ describe("resolveTimeSeries", () => {
       vi.stubGlobal("fetch", fetchMock);
       const request = {
         variable_id: "ppt_annual",
-        time_range: { gte: "0103", lte: "2000" },
+        time_range: { gte: "0001-01-01", lte: "0003-01-01" },
       };
 
       const result = await resolve("running-job", request);
@@ -167,7 +177,10 @@ describe("resolveTimeSeries", () => {
       expect(result).toEqual({ newJobId: "new-job", response: RESULT });
       const [url, options] = fetchMock.mock.calls[3]!;
       expect(url).toMatch(/\/timeseries\/extract$/);
-      expect(JSON.parse(options.body)).toEqual(request);
+      expect(JSON.parse(options.body)).toEqual({
+        ...neutral,
+        variable_id: request.variable_id,
+      });
     },
   );
 

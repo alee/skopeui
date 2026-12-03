@@ -6,13 +6,33 @@ import { RequestFailure } from "@/utils/requestJson";
 import { createTimeSeriesApi } from "@/utils/timeSeriesApi";
 import { useRuntimeConfig } from "nuxt/app";
 
+import { defaultAnalysisOptions } from "@/types/api";
 import type { TimeseriesRequest, TimeseriesResponse } from "@/types/timeseries";
 type RequestData = TimeseriesRequest;
 type ExtractionResult = {
   jobId: string;
   response: TimeseriesResponse;
-  requestKey: string;
 };
+
+// The annual UI sends January 1 dates; the API returns canonical year keys.
+function matchesBaseResult(request: RequestData, result: TimeseriesResponse) {
+  const series = result.series[0];
+  if (!series) return false;
+  const range = request.time_range;
+  function matchesBound(bound: string, key: string) {
+    return bound === key || (key.length === 4 && bound === `${key}-01-01`);
+  }
+  return (
+    request.zonal_statistic === result.zonal_statistic &&
+    stableJson(request.transform) === stableJson(result.transform) &&
+    stableJson(request.requested_series_options) ===
+      stableJson(result.series.map((entry) => entry.options)) &&
+    (!range ||
+      (range.gte <= range.lte &&
+        matchesBound(range.gte, series.time_range.gte) &&
+        matchesBound(range.lte, series.time_range.lte)))
+  );
+}
 
 export const useExtractionStore = defineStore("extraction", () => {
   const {
@@ -29,8 +49,7 @@ export const useExtractionStore = defineStore("extraction", () => {
     string,
     ReturnType<typeof pollTimeSeriesStatus>
   >();
-  // Keep the original payload and key across uncertain submission failures.
-  // Later form choices are analyzed against the recovered extraction.
+  // Replay the exact neutral submission after an uncertain acceptance.
   const attempts = new Map<
     string,
     {
@@ -124,7 +143,12 @@ export const useExtractionStore = defineStore("extraction", () => {
         if (!attempt) {
           attempt = {
             key: crypto.randomUUID(),
-            request,
+            request: {
+              ...request,
+              ...defaultAnalysisOptions(),
+              time_range: null,
+              max_processing_time: request.max_processing_time,
+            },
             releaseId: dataset.metadata?.release_id,
             declarationDigest: dataset.metadata?.declaration_digest,
           };
@@ -139,12 +163,11 @@ export const useExtractionStore = defineStore("extraction", () => {
             "SUPERSEDED",
             "Extraction request superseded",
           );
-        if (epoch === generation) jobIds.value[key] = jobId;
+        jobIds.value[key] = jobId;
         const result = await poll(jobId);
         return {
           jobId,
           response: result.result,
-          requestKey: stableJson(attempt.request),
         };
       })()
         .catch((error) => {
@@ -152,7 +175,7 @@ export const useExtractionStore = defineStore("extraction", () => {
             epoch === generation &&
             (terminal(error) ||
               (error instanceof RequestFailure &&
-                [400, 404, 422].includes(error.response?.status ?? 0)))
+                [400, 404, 410, 422].includes(error.response?.status ?? 0)))
           ) {
             attempts.delete(key);
             delete jobIds.value[key];
@@ -185,64 +208,60 @@ export const useExtractionStore = defineStore("extraction", () => {
     );
   }
 
-  async function resolve(key: string, request: RequestData, epoch: number) {
-    const pending = pendingExtractions.get(key);
-    const shared = pending ? await pending : undefined;
-    if (epoch !== generation)
+  async function analyze(
+    jobId: string,
+    request: RequestData,
+    signal: AbortSignal,
+  ) {
+    try {
+      return await refineTimeSeriesAnalysis(jobId, request, signal);
+    } catch (error) {
+      if (
+        !(error instanceof RequestFailure) ||
+        error.response?.status !== 409 ||
+        terminal(error)
+      )
+        throw error;
+    }
+    // Reconnect after a polling timeout left the accepted job running.
+    if (signal.aborted)
       throw new RequestFailure("SUPERSEDED", "Extraction request superseded");
-    if (shared?.requestKey === stableJson(request)) return shared.response;
-    // A shared extraction reads the whole axis, but its initial result uses
-    // only the originating request's range, transform and smoothing options.
-    const jobId = shared?.jobId ?? jobIds.value[key];
-    if (jobId) {
+    await poll(jobId);
+    return refineTimeSeriesAnalysis(jobId, request, signal);
+  }
+
+  async function resolve(key: string, request: RequestData, epoch: number) {
+    const signal = controller.signal;
+    for (let attempt = 0; ; attempt++) {
+      let jobId = jobIds.value[key];
+      if (!jobId || pendingExtractions.has(key)) {
+        const fresh = await extract(key, request, epoch);
+        if (epoch !== generation)
+          throw new RequestFailure(
+            "SUPERSEDED",
+            "Extraction request superseded",
+          );
+        if (matchesBaseResult(request, fresh.response)) return fresh.response;
+        jobId = fresh.jobId;
+      }
       try {
-        return await refineTimeSeriesAnalysis(
-          jobId,
-          request,
-          controller.signal,
-        );
-      } catch (error: any) {
-        const status = error.response?.status;
-        if (terminal(error) && ![404, 410].includes(status)) {
-          attempts.delete(key);
-          delete jobIds.value[key];
-          throw error;
-        }
-        if (![404, 409, 410].includes(status)) throw error;
-        if (status === 409) {
-          try {
-            await poll(jobId);
-            return await refineTimeSeriesAnalysis(
-              jobId,
-              request,
-              controller.signal,
-            );
-          } catch (error: any) {
-            // A terminal extraction requires a new user attempt; do not
-            // automatically launch more expensive work in this request.
-            if (terminal(error)) {
-              attempts.delete(key);
-              delete jobIds.value[key];
-              throw error;
-            }
-            if (![404, 410].includes(error.response?.status)) throw error;
-          }
-        }
-        if (epoch === generation && jobIds.value[key] === jobId) {
+        return await analyze(jobId, request, signal);
+      } catch (error) {
+        if (epoch !== generation)
+          throw new RequestFailure(
+            "SUPERSEDED",
+            "Extraction request superseded",
+          );
+        if (!(error instanceof RequestFailure)) throw error;
+        const stale = [404, 410].includes(error.response?.status ?? 0);
+        if (!stale && !terminal(error)) throw error;
+        if (jobIds.value[key] === jobId) {
           delete jobIds.value[key];
           attempts.delete(key);
         }
+        if (!stale || attempt > 0) throw error;
       }
     }
-    // Clearing a study area must not let old work start another extraction.
-    if (epoch !== generation)
-      throw new RequestFailure("SUPERSEDED", "Extraction request superseded");
-    const fresh = await extract(key, request, epoch);
-    if (epoch !== generation)
-      throw new RequestFailure("SUPERSEDED", "Extraction request superseded");
-    return fresh.requestKey === stableJson(request)
-      ? fresh.response
-      : refineTimeSeriesAnalysis(fresh.jobId, request, controller.signal);
   }
 
   function resolveTimeSeries(data: RequestData): Promise<TimeseriesResponse> {

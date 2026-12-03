@@ -10,7 +10,19 @@ import { useMessagesStore } from "@/stores/messages";
 import { useTimeSeriesRequest } from "@/composables/useTimeSeriesRequest";
 import metadataFixture from "@/tests/fixtures/metadata-1.0.0.json";
 import { extractionIdentity } from "@/utils/extractionIdentity";
-import { timeSeriesResponseFixture as RESULT } from "@/tests/fixtures/page-fixtures";
+import { timeSeriesResponseFixture } from "@/tests/fixtures/page-fixtures";
+
+const RESULT = {
+  ...timeSeriesResponseFixture,
+  variable_id: "ppt",
+  series: [
+    {
+      ...timeSeriesResponseFixture.series[0]!,
+      time_range: { gte: "0103", lte: "2000" },
+      timesteps: ["0103", "1050", "2000"],
+    },
+  ],
+};
 
 const area = {
   type: "Point" as const,
@@ -110,6 +122,106 @@ describe("extraction sharing", () => {
     });
   });
 
+  it("keeps the accepted job when a reference interval is corrected after a 422", async () => {
+    const invalid = {
+      ...request,
+      max_processing_time: 8000,
+      zonal_statistic: "median" as const,
+      transform: {
+        type: "ZScoreFixedInterval" as const,
+        time_range: { gte: "0103", lte: "0103" },
+      },
+      time_range: { gte: "1500", lte: "1600" },
+      requested_series_options: [
+        {
+          name: "Smoothed",
+          smoother: {
+            type: "MovingAverageSmoother",
+            method: "trailing",
+            width: 3,
+          },
+        },
+      ],
+    } satisfies TimeseriesRequest;
+    const corrected = {
+      ...invalid,
+      transform: {
+        ...invalid.transform,
+        time_range: { gte: "0103", lte: "0105" },
+      },
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(respond({ job_id: "accepted" }))
+      .mockResolvedValueOnce(respond({ status: "SUCCESS", result: RESULT }))
+      .mockResolvedValueOnce(
+        respond({ detail: "Reference needs two values." }, 422),
+      )
+      .mockResolvedValueOnce(
+        respond({ ...RESULT, transform: corrected.transform }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const store = useExtractionStore();
+    await expect(store.resolveTimeSeries(invalid)).rejects.toMatchObject({
+      response: { status: 422 },
+    });
+    expect(Object.values(store.jobIds)).toEqual(["accepted"]);
+    await expect(store.resolveTimeSeries(corrected)).resolves.toMatchObject({
+      transform: corrected.transform,
+    });
+    expect(
+      fetch.mock.calls.map(([url]) => url.split("/timeseries/")[1]),
+    ).toEqual(["extract", "status/accepted", "analyze", "analyze"]);
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+      ...request,
+      time_range: null,
+      max_processing_time: 8000,
+    });
+    for (const [index, selection] of [invalid, corrected].entries()) {
+      expect(JSON.parse(fetch.mock.calls[index + 2]![1].body)).toEqual({
+        extraction_id: "accepted",
+        transform: selection.transform,
+        zonal_statistic: selection.zonal_statistic,
+        time_range: selection.time_range,
+        requested_series_options: selection.requested_series_options,
+      });
+    }
+  });
+
+  it("retires a polling job when the source changes and binds the next attempt to the new release", async () => {
+    const polling = deferred<Response>();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(respond({ job_id: "old" }))
+      .mockReturnValueOnce(polling.promise)
+      .mockResolvedValueOnce(respond({ job_id: "new" }))
+      .mockResolvedValueOnce(respond({ status: "SUCCESS", result: RESULT }));
+    vi.stubGlobal("fetch", fetch);
+    const store = useExtractionStore();
+    const pending = store.resolveTimeSeries(request);
+    const retired = expect(pending).rejects.toMatchObject({
+      code: "SUPERSEDED",
+    });
+    await flushPromises();
+    const dataset = useDatasetStore();
+    dataset.setMetadata({
+      ...dataset.metadata!,
+      release_id: "r2",
+      declaration_digest: "d2",
+    });
+    await retired;
+    expect(fetch.mock.calls[1]![1].signal.aborted).toBe(true);
+    polling.resolve(respond({ status: "SUCCESS", result: RESULT }));
+    await expect(store.resolveTimeSeries(request)).resolves.toEqual(RESULT);
+    const headers = fetch.mock.calls[2]![1].headers;
+    expect(headers.get("X-Skope-Release-Id")).toBe("r2");
+    expect(headers.get("X-Skope-Declaration-Digest")).toBe("d2");
+    expect(headers.get("Idempotency-Key")).not.toBe(
+      fetch.mock.calls[0]![1].headers.get("Idempotency-Key"),
+    );
+    expect(Object.values(store.jobIds)).toEqual(["new"]);
+  });
+
   it.each([404, 410])(
     "resubmits when analysis returns %i after a shared extraction completes",
     async (status) => {
@@ -120,7 +232,10 @@ describe("extraction sharing", () => {
         .mockReturnValueOnce(completed.promise)
         .mockResolvedValueOnce(respond({ detail: "stale" }, status))
         .mockResolvedValueOnce(respond({ job_id: "new-job" }))
-        .mockResolvedValueOnce(respond({ status: "SUCCESS", result: RESULT }));
+        .mockResolvedValueOnce(respond({ status: "SUCCESS", result: RESULT }))
+        .mockResolvedValueOnce(
+          respond({ ...RESULT, zonal_statistic: "median" }),
+        );
       vi.stubGlobal("fetch", fetch);
       const first = useExtractionStore().resolveTimeSeries(request);
       await flushPromises();
@@ -129,7 +244,11 @@ describe("extraction sharing", () => {
         zonal_statistic: "median",
       });
       completed.resolve(respond({ status: "SUCCESS", result: RESULT }));
-      await Promise.all([first, second]);
+      expect(await first).toEqual(RESULT);
+      expect((await second).zonal_statistic).toBe("median");
+      expect(JSON.parse(fetch.mock.calls.at(-1)![1].body).extraction_id).toBe(
+        "new-job",
+      );
       expect(
         fetch.mock.calls.filter(([url]) => url.endsWith("/extract")),
       ).toHaveLength(2);
@@ -252,13 +371,15 @@ describe("extraction sharing", () => {
     vi.stubGlobal("fetch", fetch);
     const data = JSON.parse(JSON.stringify(request));
     const pending = useExtractionStore().resolveTimeSeries(data);
+    data.selected_area.coordinates[0] = 0;
     data.time_range.gte = "1900";
     submitted.resolve(respond({ job_id: "job" }));
     await pending;
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(fetch.mock.calls[0]![1]!.body).time_range.gte).toBe(
-      "0103",
-    );
+    expect(JSON.parse(fetch.mock.calls[0]![1]!.body)).toMatchObject({
+      selected_area: area,
+      time_range: null,
+    });
   });
 });
 
@@ -390,6 +511,15 @@ it("retains an uncertain submission key and its original payload across a later 
   await outcome;
   const originalKey = fetch.mock.calls[0]?.[1].headers.get("Idempotency-Key");
   const originalPayload = fetch.mock.calls[0]?.[1].body;
+  const releaseHeaders = (headers: Headers) => [
+    headers.get("X-Skope-Release-Id"),
+    headers.get("X-Skope-Declaration-Digest"),
+  ];
+  for (const [, init] of fetch.mock.calls) {
+    expect(init.headers.get("Idempotency-Key")).toBe(originalKey);
+    expect(releaseHeaders(init.headers)).toEqual(["r1", "d1"]);
+    expect(init.body).toBe(originalPayload);
+  }
   const attemptCount = fetch.mock.calls.length;
   const changed = { ...request, zonal_statistic: "median" as const };
   fetch
@@ -404,6 +534,10 @@ it("retains an uncertain submission key and its original payload across a later 
   expect(fetch.mock.calls[0]?.[1].headers.get("Idempotency-Key")).toBe(
     originalKey,
   );
+  expect(releaseHeaders(fetch.mock.calls[0]?.[1].headers)).toEqual([
+    "r1",
+    "d1",
+  ]);
   expect(fetch.mock.calls[0]?.[1].body).toBe(originalPayload);
   expect(JSON.parse(fetch.mock.calls[2]?.[1].body).zonal_statistic).toBe(
     "median",
