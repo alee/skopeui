@@ -1,10 +1,12 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { defineComponent, h, nextTick, reactive } from "vue";
+import { defineComponent, h, nextTick, reactive, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createGeomanInstance } from "@geoman-io/maplibre-geoman-free";
 import MapLibre from "@/components/dataset/MapLibre.client.vue";
 import metadataFixture from "@/tests/fixtures/metadata-1.0.0.json";
+import { axisYears } from "@/utils/timeAxis";
+import { useRasterPlayback } from "@/composables/useRasterPlayback";
 import { SkopeColorbar } from "@/utils/skopeColorbar";
 
 const ppt = metadataFixture.datasets[0]!.variables[0]!;
@@ -407,6 +409,50 @@ describe("MapLibre", () => {
     expect(map.getSource("study-area-display")).toBeDefined();
     expect(map.getLayer("study-area-display-fill")).toBeDefined();
     expect(map.getLayer("study-area-display-outline")).toBeDefined();
+  });
+
+  it("requests the first and next declared tile keys during P2Y playback", async () => {
+    mocks.routeState.name = "dataset-id-visualize-variable";
+    mocks.routeState.params = { id: "paleocar", variable: "ppt_annual" };
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          const years = axisYears({
+            kind: "regular",
+            precision: "year",
+            origin: "0103",
+            end: "0107",
+            count: 3,
+            step: "P2Y",
+            values: null,
+          });
+          const playback = useRasterPlayback(ref(years), ref([103, 107]), 103);
+          playback.togglePlay();
+          return () =>
+            h(MapLibre, {
+              step: playback.requestedStep.value,
+              preloadStep: playback.preloadStep.value,
+              onStepReady: playback.frameReady,
+            });
+        },
+      }),
+      { global: { stubs: uiStubs } },
+    );
+    await flushPromises();
+    const map = mocks.mapInstances[0];
+    for (let i = 0; i < 2; i++) {
+      [...map.eventHandlers.render].forEach((fn: Function) => fn());
+    }
+    await nextTick();
+    const sources = map.getStyle().sources;
+    expect([
+      sources["cog-source-a"].tiles[0],
+      sources["cog-source-b"].tiles[0],
+    ]).toEqual([
+      "https://test.example.com/tiles/paleocar/ppt_annual/0103/{z}/{x}/{y}",
+      "https://test.example.com/tiles/paleocar/ppt_annual/0105/{z}/{x}/{y}",
+    ]);
+    wrapper.unmount();
   });
 
   it("[behavior] requests tiles by the timestep's key, leaving colouring to the API", async () => {

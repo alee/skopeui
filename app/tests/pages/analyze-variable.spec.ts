@@ -161,6 +161,32 @@ describe("route /dataset/:id/analyze/:variable", () => {
     resetNuxtTestGlobals();
   });
 
+  it("explains the annual-axis limitation when opening a monthly dataset", async () => {
+    datasetStore.metadata = {
+      ...datasetStore.metadata,
+      time: {
+        kind: "regular",
+        precision: "month",
+        origin: "0001-01",
+        end: "0001-03",
+        count: 3,
+        step: "P1M",
+        values: null,
+      },
+    };
+    const wrapper = await mountWithSuspense(AnalyzePage, {
+      global: { stubs: layoutStubs },
+    });
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      "annual datasets only",
+    );
+    expect(wrapper.find('[data-test="analysis-form"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Download");
+    expect(extractionStore.resolveTimeSeries).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("[smoke] renders analysis form and timeseries plot", async () => {
     const wrapper = await mountWithSuspense(AnalyzePage, {
       global: { stubs: layoutStubs },

@@ -62,8 +62,10 @@ export function useRasterPlayback(
 
   function selectStep(step: number) {
     pause();
-    if (step !== requestedStep.value) readyStep.value = null;
-    requestedStep.value = step;
+    if (!availableYears.value.length) return;
+    const selected = stepAlongAxis(years.value, step, 0, range.value);
+    if (selected !== requestedStep.value) readyStep.value = null;
+    requestedStep.value = selected;
   }
 
   function togglePlay() {

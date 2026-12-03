@@ -145,10 +145,10 @@ const {
 );
 let frameTimeout: ReturnType<typeof setTimeout> | undefined;
 watch(
-  [requestedStep, isStepLoading],
+  [requestedStep, isStepLoading, metadataState],
   () => {
     clearTimeout(frameTimeout);
-    if (isStepLoading.value) {
+    if (metadataState.value === "ready" && isStepLoading.value) {
       const step = requestedStep.value;
       frameTimeout = setTimeout(() => frameFailed(step), 30_000);
     }
@@ -242,12 +242,13 @@ onMounted(() => {
   document.addEventListener("visibilitychange", pauseWhenHidden);
   studyArea.restore();
   stopTimeSeriesWatch = watch(
-    () => datasetStore.timeSeriesRequestData,
+    () =>
+      metadataState.value === "ready"
+        ? datasetStore.timeSeriesRequestData
+        : null,
     async (data) => {
       if (data) {
         await updateTimeSeries(data);
-      } else {
-        await loadTimeSeries();
       }
     },
     { immediate: true },

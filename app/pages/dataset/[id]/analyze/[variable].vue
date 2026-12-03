@@ -531,7 +531,7 @@ function validateSmoothingWidth(windowSize: number) {
 watch(
   () => analysisStore.requestData,
   async (data) => {
-    if (!data) return;
+    if (metadataState.value !== "ready" || !data) return;
     initializeFormData(data);
     await retrieveAnalysis(data);
   },
@@ -555,7 +555,7 @@ await useAsyncData(
 // after mounting, so start once both have happened.
 const isMounted = useMounted();
 whenever(
-  () => isMounted.value && datasetStore.metadata != null,
+  () => isMounted.value && metadataState.value === "ready",
   async () => {
     studyArea.restore();
     const requestData = initializeRequestData();

@@ -4,7 +4,12 @@ import type { TimeseriesRequest, TimeRange } from "@/types/timeseries";
 import type { SavedAnalysisRequest } from "@/types/api";
 import type { Dataset } from "@/types/metadata";
 import { defaultAnalysisOptions } from "@/types/api";
-import { annualRangeKey, axisYears, timeSpan } from "@/utils/timeAxis";
+import {
+  annualAxisMessage,
+  annualRangeKey,
+  axisYears,
+  timeSpan,
+} from "@/utils/timeAxis";
 import { parseImportedStudyArea } from "@/utils/studyArea";
 
 // OpenAPI's discriminator is an annotation here; oneOf enforces the variants.
@@ -120,8 +125,7 @@ export function validateSavedAnalysisDataset(
     invalid(
       "Unable to initialize the saved analysis: its dataset or variable is unavailable.",
     );
-  if (dataset.time.precision !== "year")
-    invalid("This interface supports annual datasets only.");
+  if (dataset.time.precision !== "year") invalid(annualAxisMessage);
   const [start, end] = rangeYears(request.time_range);
   const [minimum, maximum] = timeSpan(dataset.time);
   if (

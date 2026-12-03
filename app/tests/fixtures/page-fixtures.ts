@@ -7,6 +7,15 @@ export const datasetMetadataFixture = {
   id: "paleocar",
   title: "PaleoCAR",
   description: "Paleoclimate dataset",
+  time: {
+    kind: "regular",
+    precision: "year",
+    step: "P1Y",
+    count: 3,
+    origin: "0001",
+    end: "0003",
+    values: null,
+  },
 };
 
 export const timeSeriesResponseFixture = {

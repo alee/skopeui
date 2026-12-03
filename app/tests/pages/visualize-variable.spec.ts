@@ -137,6 +137,32 @@ describe("route /dataset/:id/visualize/:variable", () => {
     resetNuxtTestGlobals();
   });
 
+  it("explains the annual-axis limitation when opening a monthly dataset", async () => {
+    datasetStore.metadata = {
+      ...datasetStore.metadata,
+      time: {
+        kind: "regular",
+        precision: "month",
+        origin: "0001-01",
+        end: "0001-03",
+        count: 3,
+        step: "P1M",
+        values: null,
+      },
+    };
+    const wrapper = await mountWithSuspense(VisualizePage, {
+      global: { stubs: layoutStubs },
+    });
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      "annual datasets only",
+    );
+    expect(wrapper.find('[data-test="map-playback"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="timeseries"]').exists()).toBe(false);
+    expect(extractionStore.resolveTimeSeries).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("[smoke] renders map and timeseries panel", async () => {
     const wrapper = await mountWithSuspense(VisualizePage, {
       global: { stubs: layoutStubs },
@@ -194,16 +220,6 @@ describe("route /dataset/:id/visualize/:variable", () => {
   });
 
   it("[behavior] passes lookahead to the map only while playing a ready frame", async () => {
-    datasetStore.metadata = {
-      ...datasetStore.metadata,
-      time: {
-        kind: "regular",
-        origin: "0001",
-        end: "0003",
-        step: "P1Y",
-        count: 3,
-      },
-    };
     const wrapper = await mountWithSuspense(VisualizePage, {
       global: { stubs: layoutStubs },
     });
@@ -226,16 +242,6 @@ describe("route /dataset/:id/visualize/:variable", () => {
   });
 
   it("[behavior] restores the last selected map year on return", async () => {
-    datasetStore.metadata = {
-      ...datasetStore.metadata,
-      time: {
-        kind: "regular",
-        origin: "0001",
-        end: "0003",
-        step: "P1Y",
-        count: 3,
-      },
-    };
     const mountPage = () =>
       mountWithSuspense(VisualizePage, { global: { stubs: layoutStubs } });
     const first = await mountPage();

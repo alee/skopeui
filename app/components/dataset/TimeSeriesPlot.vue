@@ -123,7 +123,7 @@ import PanelHeader from "@/components/dataset/PanelHeader.vue";
 import { useDatasetStore } from "@/stores/dataset";
 import { wrapPlotTitle, wrapPlotLabel } from "@/utils/plotTitle";
 import { PLOT_COLORS } from "@/utils/colors";
-import { resolveTemporalLabels } from "@/utils/timeAxis";
+import { axisYears, resolveTemporalLabels } from "@/utils/timeAxis";
 
 const props = defineProps<{
   stepSelected?: number | null;
@@ -376,6 +376,13 @@ function validateMaxStep(value: number) {
   if (value > maxStep.value) return `Use ${maxStep.value} or earlier.`;
   if (value < localTemporalRangeMin.value)
     return "To must be no earlier than From.";
+  if (
+    datasetStore.metadata &&
+    !axisYears(datasetStore.metadata.time).some(
+      (year) => year >= localTemporalRangeMin.value && year <= value,
+    )
+  )
+    return "Choose a range that includes a dataset timestep.";
   return true;
 }
 

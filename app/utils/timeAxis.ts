@@ -1,5 +1,8 @@
 import type { Time } from "@/types/metadata";
 
+export const annualAxisMessage =
+  "This interface supports annual datasets only.";
+
 const STEP_LABELS: Record<string, string> = { P1Y: "annual" };
 
 /** Presentation inputs, separate from the generated /metadata 1.0.0 types. */
@@ -61,11 +64,13 @@ export function timestepKey(year: number): string {
 
 /** Every year on the axis, in order. */
 export function axisYears(time: Time): number[] {
-  if (time.kind === "enumerated" && time.values) {
-    return time.values.map(yearOfTimestep);
-  }
-  const [start, end] = timeSpan(time);
-  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  if (time.precision !== "year") return [];
+  if (time.kind === "enumerated")
+    return (time.values ?? []).map(yearOfTimestep);
+  const stride = Number(/^P(\d+)Y$/.exec(time.step ?? "")?.[1]);
+  if (!(stride > 0)) return [];
+  const start = yearOfTimestep(time.origin);
+  return Array.from({ length: time.count }, (_, i) => start + i * stride);
 }
 
 /**
