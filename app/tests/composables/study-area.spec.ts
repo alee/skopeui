@@ -4,7 +4,10 @@ import { createPinia, setActivePinia } from "pinia";
 import { useMessagesStore } from "@/stores/messages";
 import { useStudyArea } from "@/composables/useStudyArea";
 import { useExtractionStore } from "@/stores/extraction";
-import { timeSeriesResponseFixture } from "@/tests/fixtures/page-fixtures";
+import {
+  provenanceFixture,
+  timeSeriesResponseFixture,
+} from "@/tests/fixtures/page-fixtures";
 import { useAnalysisStore } from "@/stores/analysis";
 import metadataFixture from "@/tests/fixtures/metadata-1.0.0.json";
 import type { Dataset } from "@/types/metadata";
@@ -20,9 +23,12 @@ function withResults() {
   const dataset = useDatasetStore();
   const analysis = useAnalysisStore();
   dataset.setGeoJson({ type: "Point", coordinates: [0, 0] });
-  useExtractionStore().jobIds["old-area"] = "old-job";
+  useExtractionStore().acceptedJobs["old-area"] = {
+    job_id: "old-job",
+    provenance: provenanceFixture,
+  };
   dataset.setTimeSeries({
-    timeSeries: { x: [103], y: [1] },
+    timeSeries: { provenance: provenanceFixture, x: [103], y: [1] },
     numberOfCells: 1,
     area: 0,
   });
@@ -53,7 +59,7 @@ describe("changing the study area", () => {
 
     useStudyArea().save(area);
 
-    expect(useExtractionStore().jobIds).toEqual({});
+    expect(useExtractionStore().acceptedJobs).toEqual({});
     expect(dataset.hasData).toBe(false);
     expect(dataset.timeSeriesRequestStatus.status).not.toBe("success");
     expect(analysis.timeseries).toEqual([]);
@@ -65,7 +71,7 @@ describe("changing the study area", () => {
 
     useStudyArea().clear();
 
-    expect(useExtractionStore().jobIds).toEqual({});
+    expect(useExtractionStore().acceptedJobs).toEqual({});
     expect(dataset.hasData).toBe(false);
     expect(analysis.timeseries).toEqual([]);
   });

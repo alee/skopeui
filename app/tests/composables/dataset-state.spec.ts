@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { useDatasetStore } from "@/stores/dataset";
-import { timeSeriesResponseFixture } from "@/tests/fixtures/page-fixtures";
+import {
+  provenanceFixture,
+  timeSeriesResponseFixture,
+} from "@/tests/fixtures/page-fixtures";
 import { useAnalysisStore } from "@/stores/analysis";
 import { useExtractionStore } from "@/stores/extraction";
 import { useDatasetMetadata } from "@/composables/useDatasetMetadata";
@@ -24,7 +27,7 @@ function withResults() {
   dataset.setGeoJson(area);
   dataset.setTemporalRange([1500, 1600]);
   dataset.setTimeSeries({
-    timeSeries: { x: [1500], y: [42] },
+    timeSeries: { provenance: provenanceFixture, x: [1500], y: [42] },
     area: 1e6,
     numberOfCells: 2,
   });
@@ -47,7 +50,10 @@ function withResults() {
     summary_stats: [{ name: "Original", mean: 42, median: 42, stdev: 0 }],
   });
   const extraction = useExtractionStore();
-  extraction.jobIds.old = "old-job";
+  extraction.acceptedJobs.old = {
+    job_id: "old-job",
+    provenance: provenanceFixture,
+  };
   return { dataset, analysis, extraction };
 }
 
@@ -162,7 +168,7 @@ describe("selection transitions", () => {
     expect(dataset.numberOfCells).toBe(0);
     expect(analysis.timeseries).toEqual([]);
     expect(analysis.summaryStatistics).toEqual([]);
-    expect(extraction.jobIds).toEqual({});
+    expect(extraction.acceptedJobs).toEqual({});
   });
 
   it("clears variable-specific results while retaining reusable extractions", () => {
@@ -170,14 +176,14 @@ describe("selection transitions", () => {
     dataset.setVariable("gdd_cotton_annual");
     expect(dataset.hasData).toBe(false);
     expect(analysis.timeseries).toEqual([]);
-    expect(extraction.jobIds.old).toBe("old-job");
+    expect(extraction.acceptedJobs.old?.job_id).toBe("old-job");
   });
 
   it("clears analysis summaries when the range changes without discarding extraction jobs", () => {
     const { dataset, analysis, extraction } = withResults();
     dataset.setTemporalRange([1600, 1700]);
     expect(analysis.summaryStatistics).toEqual([]);
-    expect(extraction.jobIds.old).toBe("old-job");
+    expect(extraction.acceptedJobs.old?.job_id).toBe("old-job");
   });
 
   it.each(["release_id", "declaration_digest"] as const)(
@@ -189,7 +195,7 @@ describe("selection transitions", () => {
       expect(dataset.temporalRange).toEqual([103, 2000]);
       expect(dataset.hasData).toBe(false);
       expect(analysis.timeseries).toEqual([]);
-      expect(extraction.jobIds).toEqual({});
+      expect(extraction.acceptedJobs).toEqual({});
     },
   );
 
@@ -204,7 +210,7 @@ describe("selection transitions", () => {
     expect(dataset.canHandleTimeSeriesRequest).toBe(false);
     expect(dataset.hasData).toBe(false);
     expect(analysis.timeseries).toEqual([]);
-    expect(extraction.jobIds).toEqual({});
+    expect(extraction.acceptedJobs).toEqual({});
   });
 
   it("preserves results and jobs when the same selection is reapplied", () => {
@@ -219,7 +225,7 @@ describe("selection transitions", () => {
     });
     expect(dataset.hasData).toBe(true);
     expect(analysis.summaryStatistics).toHaveLength(1);
-    expect(extraction.jobIds.old).toBe("old-job");
+    expect(extraction.acceptedJobs.old?.job_id).toBe("old-job");
   });
 });
 
@@ -329,6 +335,6 @@ describe("initialization and persistence", () => {
     expect(dataset.metadata?.release_id).toBe("r2");
     expect(dataset.hasData).toBe(false);
     expect(analysis.timeseries).toEqual([]);
-    expect(extraction.jobIds).toEqual({});
+    expect(extraction.acceptedJobs).toEqual({});
   });
 });

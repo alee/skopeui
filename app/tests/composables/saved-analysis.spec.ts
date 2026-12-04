@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { useSavedAnalysis } from "@/composables/useSavedAnalysis";
 import { useDatasetStore } from "@/stores/dataset";
 import { useMetadataStore } from "@/stores/metadata";
+import { useMessagesStore } from "@/stores/messages";
 import { useAnalysisStore } from "@/stores/analysis";
 import metadataFixture from "@/tests/fixtures/metadata-1.0.0.json";
 import multipolygonRequest from "@/tests/fixtures/saved-analysis-multipolygon.json";
@@ -18,7 +19,10 @@ import { captureAnalysisExport } from "@/utils/analysisExport";
 import { parseTimeseriesRequest } from "@/utils/savedAnalysis";
 import { parseImportedStudyArea } from "@/utils/studyArea";
 import { extractionGeometry } from "@/utils/extractionIdentity";
-import { timeSeriesResponseFixture } from "@/tests/fixtures/page-fixtures";
+import {
+  timeSeriesResponseFixture,
+  provenanceFixture,
+} from "@/tests/fixtures/page-fixtures";
 import type { SavedAnalysisRequest } from "@/types/api";
 
 const request = {
@@ -45,6 +49,70 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("saved analysis restoration", () => {
+  it("verifies a saved release against the fresh catalog before restoring", async () => {
+    const saved = { ...request, provenance: provenanceFixture };
+    const restored = await useSavedAnalysis().restore(saved);
+    expect(restored.provenance).toEqual(saved.provenance);
+    expect(useDatasetStore().metadata?.release_id).toBe(
+      saved.provenance.release_id,
+    );
+    expect(useAnalysisStore().requestData).not.toHaveProperty("provenance");
+    expect(useMessagesStore().messages).toEqual([]);
+  });
+
+  it.each([
+    { ...provenanceFixture, release_id: "earlier-release" },
+    { ...provenanceFixture, declaration_digest: "0".repeat(64) },
+  ])(
+    "refuses a changed source before replacing any selection or requesting results",
+    async (provenance) => {
+      const dataset = useDatasetStore();
+      const analysis = useAnalysisStore();
+      dataset.setGeoJson({ type: "Point", coordinates: [1, 2] });
+      const before = JSON.stringify([
+        dataset.$state,
+        analysis.$state,
+        useMetadataStore().$state,
+      ]);
+      await expect(
+        useSavedAnalysis().restore({ ...request, provenance }),
+      ).rejects.toThrow("different dataset release");
+      expect(
+        JSON.stringify([
+          dataset.$state,
+          analysis.$state,
+          useMetadataStore().$state,
+        ]),
+      ).toBe(before);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(fetch).mock.calls[0]?.[0]).toMatch(/\/metadata$/);
+    },
+  );
+
+  it("restores a legacy request and keeps its unverified-source warning across navigation", async () => {
+    await useSavedAnalysis().restore(request);
+    expect(useDatasetStore().metadata?.id).toBe(request.dataset_id);
+    const messages = useMessagesStore();
+    messages.clearOnNavigation();
+    expect(messages.messages).toEqual([
+      { type: "warning", message: expect.stringContaining("unverified") },
+    ]);
+  });
+
+  it.each([
+    null,
+    { release_id: "r1" },
+    { ...provenanceFixture, declaration_digest: "" },
+  ])(
+    "rejects malformed provenance instead of treating it as legacy",
+    async (provenance) => {
+      await expect(
+        useSavedAnalysis().restore({ ...request, provenance }),
+      ).rejects.toThrow("invalid release provenance");
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
   const geometry = multipolygonRequest.selected_area.geometry;
   const shapes = [
     { name: "point", area: request.selected_area },

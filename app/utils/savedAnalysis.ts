@@ -10,6 +10,7 @@ import {
   axisYears,
   timeSpan,
 } from "@/utils/timeAxis";
+import { readReleaseProvenance } from "@/utils/releaseProvenance";
 import { parseImportedStudyArea } from "@/utils/studyArea";
 
 // OpenAPI's discriminator is an annotation here; oneOf enforces the variants.
@@ -110,7 +111,14 @@ export function parseSavedAnalysis(input: unknown): SavedAnalysisRequest {
     )
       invalid("Centered smoothing requires an odd window width.");
   }
-  return { ...request, time_range: request.time_range };
+  const saved = { ...request, time_range: request.time_range };
+  if (input && typeof input === "object" && "provenance" in input) {
+    const provenance = readReleaseProvenance(input.provenance);
+    if (!provenance)
+      invalid("The saved analysis has invalid release provenance.");
+    return { ...saved, provenance };
+  }
+  return saved;
 }
 
 /** Validate against fresh metadata before any selected dataset or area changes. */
@@ -124,6 +132,14 @@ export function validateSavedAnalysisDataset(
   )
     invalid(
       "Unable to initialize the saved analysis: its dataset or variable is unavailable.",
+    );
+  if (
+    request.provenance &&
+    (request.provenance.release_id !== dataset.release_id ||
+      request.provenance.declaration_digest !== dataset.declaration_digest)
+  )
+    invalid(
+      "The saved analysis was computed from a different dataset release. Its release ID or declaration digest differs from the current catalog.",
     );
   if (dataset.time.precision !== "year") invalid(annualAxisMessage);
   const [start, end] = rangeYears(request.time_range);

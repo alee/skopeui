@@ -7,7 +7,10 @@ import { useExtractionStore } from "@/stores/extraction";
 import { extractionIdentity } from "@/utils/extractionIdentity";
 import { useDatasetStore } from "@/stores/dataset";
 
-import { timeSeriesResponseFixture as RESULT } from "@/tests/fixtures/page-fixtures";
+import {
+  provenanceFixture,
+  timeSeriesResponseFixture as RESULT,
+} from "@/tests/fixtures/page-fixtures";
 import { defaultAnalysisOptions } from "@/types/api";
 
 const neutral: TimeseriesRequest = {
@@ -30,9 +33,13 @@ async function resolve(
   const store = useExtractionStore();
   const data = { ...neutral, ...overrides };
   const key = extractionIdentity(data, useDatasetStore().metadata);
-  if (existingJobId) store.jobIds[key] = existingJobId;
+  if (existingJobId)
+    store.acceptedJobs[key] = {
+      job_id: existingJobId,
+      provenance: provenanceFixture,
+    };
   const response = await store.resolveTimeSeries(data);
-  return { newJobId: store.jobIds[key], response };
+  return { newJobId: store.acceptedJobs[key]?.job_id, response };
 }
 
 describe("resolveTimeSeries", () => {
@@ -51,7 +58,9 @@ describe("resolveTimeSeries", () => {
     } as ReturnType<typeof useRuntimeConfig>);
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(respond(200, { job_id: "runtime-job" }))
+      .mockResolvedValueOnce(
+        respond(200, { job_id: "runtime-job", ...provenanceFixture }),
+      )
       .mockResolvedValueOnce(
         respond(200, { status: "SUCCESS", result: RESULT }),
       )
@@ -76,7 +85,9 @@ describe("resolveTimeSeries", () => {
       const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(respond(status, { detail: "stale" }))
-        .mockResolvedValueOnce(respond(200, { job_id: "new-job" }))
+        .mockResolvedValueOnce(
+          respond(200, { job_id: "new-job", ...provenanceFixture }),
+        )
         .mockResolvedValueOnce(
           respond(200, { status: "SUCCESS", result: RESULT }),
         );
@@ -135,7 +146,9 @@ describe("resolveTimeSeries", () => {
       .fn()
       .mockResolvedValueOnce(respond(409, { detail: "not complete" }))
       .mockResolvedValueOnce(respond(200, { status: "FAILED" }))
-      .mockResolvedValueOnce(respond(200, { job_id: "new-job" }))
+      .mockResolvedValueOnce(
+        respond(200, { job_id: "new-job", ...provenanceFixture }),
+      )
       .mockResolvedValueOnce(
         respond(200, { status: "SUCCESS", result: RESULT }),
       );
@@ -162,7 +175,9 @@ describe("resolveTimeSeries", () => {
         .mockResolvedValueOnce(
           respond(status, { detail: "stale or too narrow" }),
         )
-        .mockResolvedValueOnce(respond(200, { job_id: "new-job" }))
+        .mockResolvedValueOnce(
+          respond(200, { job_id: "new-job", ...provenanceFixture }),
+        )
         .mockResolvedValueOnce(
           respond(200, { status: "SUCCESS", result: RESULT }),
         );
@@ -224,9 +239,13 @@ describe("resolveTimeSeries", () => {
     const store = useExtractionStore();
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(respond(200, { job_id: "new-job" }))
+      .mockResolvedValueOnce(
+        respond(200, { job_id: "new-job", ...provenanceFixture }),
+      )
       .mockImplementationOnce(async () => {
-        jobIdWhilePolling = Object.values(store.jobIds)[0];
+        jobIdWhilePolling = Object.values(store.acceptedJobs).map(
+          (job) => job.job_id,
+        )[0];
         return respond(200, { status: "SUCCESS", result: RESULT });
       });
     vi.stubGlobal("fetch", fetchMock);
@@ -251,7 +270,9 @@ describe("resolveTimeSeries", () => {
           detail: { code: "CAPACITY_EXHAUSTED", msg: "at capacity" },
         }),
       )
-      .mockResolvedValueOnce(respond(200, { job_id: "new-job" }))
+      .mockResolvedValueOnce(
+        respond(200, { job_id: "new-job", ...provenanceFixture }),
+      )
       .mockResolvedValueOnce(
         respond(200, { status: "SUCCESS", result: RESULT }),
       );

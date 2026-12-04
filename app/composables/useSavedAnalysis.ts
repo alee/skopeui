@@ -1,5 +1,6 @@
 import { extractYear } from "@/utils/stats";
 import { useDatasetStore } from "@/stores/dataset";
+import { useMessagesStore } from "@/stores/messages";
 import { useMetadataStore } from "@/stores/metadata";
 import { useAnalysisStore } from "@/stores/analysis";
 import { useDatasetMetadata } from "@/composables/useDatasetMetadata";
@@ -46,6 +47,11 @@ export function useSavedAnalysis() {
     // A file is an explicit replacement for edits left in this analysis form.
     delete analysis.formDrafts[`${request.dataset_id}:${request.variable_id}`];
     analysis.setRequestData(request);
+    if (!request.provenance)
+      useMessagesStore().warning(
+        "This file has no release provenance. Its original data source is unverified. This analysis will use the current dataset release.",
+        { keepOnNavigation: true },
+      );
     return request;
   }
   return { restore };

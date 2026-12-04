@@ -30,7 +30,7 @@ export function useBugReport() {
         },
         source,
       );
-      extractionJobId = extraction.jobIds[key] ?? null;
+      extractionJobId = extraction.acceptedJobs[key]?.job_id ?? null;
     } catch {
       // Invalid saved geometry can be the reason someone is reporting a bug.
     }

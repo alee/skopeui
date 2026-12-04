@@ -7,11 +7,15 @@ import { RequestFailure } from "@/utils/requestJson";
 import { createTimeSeriesApi } from "@/utils/timeSeriesApi";
 import { useRuntimeConfig } from "nuxt/app";
 
-import { defaultAnalysisOptions } from "@/types/api";
+import {
+  defaultAnalysisOptions,
+  type AcceptedJob,
+  type SourcedTimeseries,
+} from "@/types/api";
 import type { TimeseriesRequest, TimeseriesResponse } from "@/types/timeseries";
 type RequestData = TimeseriesRequest;
 type ExtractionResult = {
-  jobId: string;
+  job: AcceptedJob;
   response: TimeseriesResponse;
 };
 
@@ -41,10 +45,10 @@ export const useExtractionStore = defineStore("extraction", () => {
     refineTimeSeriesAnalysis,
   } = createTimeSeriesApi(useRuntimeConfig().public.apiBase);
   const dataset = useDatasetStore();
-  const jobIds = ref<Record<string, string>>({});
+  const acceptedJobs = ref<Record<string, AcceptedJob>>({});
   // Promises stay within this Pinia instance, outside serializable store state.
   const pendingExtractions = new Map<string, Promise<ExtractionResult>>();
-  const pendingRequests = new Map<string, Promise<TimeseriesResponse>>();
+  const pendingRequests = new Map<string, Promise<SourcedTimeseries>>();
   const pendingPolls = new Map<
     string,
     ReturnType<typeof pollTimeSeriesStatus>
@@ -69,7 +73,7 @@ export const useExtractionStore = defineStore("extraction", () => {
     attempts.clear();
     generation++;
     latestRequest++;
-    jobIds.value = {};
+    acceptedJobs.value = {};
     pendingExtractions.clear();
     pendingRequests.clear();
     pendingPolls.clear();
@@ -154,7 +158,7 @@ export const useExtractionStore = defineStore("extraction", () => {
           };
           attempts.set(key, attempt);
         }
-        const jobId = await submitTimeSeriesRequest(attempt.request, {
+        const job = await submitTimeSeriesRequest(attempt.request, {
           ...attempt,
           signal: controller.signal,
         });
@@ -163,10 +167,10 @@ export const useExtractionStore = defineStore("extraction", () => {
             "SUPERSEDED",
             "Extraction request superseded",
           );
-        jobIds.value[key] = jobId;
-        const result = await poll(jobId);
+        acceptedJobs.value[key] = job;
+        const result = await poll(job.job_id);
         return {
-          jobId,
+          job,
           response: result.result,
         };
       })()
@@ -178,7 +182,7 @@ export const useExtractionStore = defineStore("extraction", () => {
                 [400, 404, 410, 422].includes(error.response?.status ?? 0)))
           ) {
             attempts.delete(key);
-            delete jobIds.value[key];
+            delete acceptedJobs.value[key];
           }
           throw error;
         })
@@ -233,19 +237,21 @@ export const useExtractionStore = defineStore("extraction", () => {
   async function resolve(key: string, request: RequestData, epoch: number) {
     const signal = controller.signal;
     for (let attempt = 0; ; attempt++) {
-      let jobId = jobIds.value[key];
-      if (!jobId || pendingExtractions.has(key)) {
+      let job = acceptedJobs.value[key];
+      if (!job || pendingExtractions.has(key)) {
         const fresh = await extract(key, request, epoch);
         if (epoch !== generation)
           throw new RequestFailure(
             "SUPERSEDED",
             "Extraction request superseded",
           );
-        if (matchesBaseResult(request, fresh.response)) return fresh.response;
-        jobId = fresh.jobId;
+        job = fresh.job;
+        if (matchesBaseResult(request, fresh.response))
+          return { ...fresh.response, provenance: job.provenance };
       }
       try {
-        return await analyze(jobId, request, signal);
+        const response = await analyze(job.job_id, request, signal);
+        return { ...response, provenance: job.provenance };
       } catch (error) {
         if (epoch !== generation)
           throw new RequestFailure(
@@ -255,8 +261,8 @@ export const useExtractionStore = defineStore("extraction", () => {
         if (!(error instanceof RequestFailure)) throw error;
         const stale = [404, 410].includes(error.response?.status ?? 0);
         if (!stale && !terminal(error)) throw error;
-        if (jobIds.value[key] === jobId) {
-          delete jobIds.value[key];
+        if (acceptedJobs.value[key]?.job_id === job.job_id) {
+          delete acceptedJobs.value[key];
           attempts.delete(key);
         }
         if (!stale || attempt > 0) throw error;
@@ -264,7 +270,7 @@ export const useExtractionStore = defineStore("extraction", () => {
     }
   }
 
-  function resolveTimeSeries(data: RequestData): Promise<TimeseriesResponse> {
+  function resolveTimeSeries(data: RequestData): Promise<SourcedTimeseries> {
     // Snapshot reactive input before any asynchronous work.
     const request = JSON.parse(JSON.stringify(data));
     const key = extractionIdentity(request, dataset.metadata);
@@ -280,5 +286,5 @@ export const useExtractionStore = defineStore("extraction", () => {
     return pending;
   }
 
-  return { jobIds, clear, beginRequest, resolveTimeSeries };
+  return { acceptedJobs, clear, beginRequest, resolveTimeSeries };
 });

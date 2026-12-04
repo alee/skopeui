@@ -1,13 +1,22 @@
-import type { SavedAnalysisRequest } from "@/types/api";
+import type { SavedAnalysisRequest, ReleaseProvenance } from "@/types/api";
 import type { TimeseriesResponse } from "@/types/timeseries";
 import { yearOfTimestep } from "@/utils/timeAxis";
 
 /** Detached inputs for every file in an archive; no live store reads after capture. */
 export function captureAnalysisExport(
   request: SavedAnalysisRequest,
-  response: TimeseriesResponse,
+  response: TimeseriesResponse & { provenance: ReleaseProvenance | null },
 ) {
-  const snapshot = JSON.parse(JSON.stringify({ request, response })) as {
+  if (!response.provenance)
+    throw new Error(
+      "The completed analysis is missing its release provenance.",
+    );
+  const snapshot = JSON.parse(
+    JSON.stringify({
+      request: { ...request, provenance: response.provenance },
+      response,
+    }),
+  ) as {
     request: SavedAnalysisRequest;
     response: TimeseriesResponse;
   };

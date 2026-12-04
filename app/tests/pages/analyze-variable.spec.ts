@@ -292,7 +292,14 @@ describe("route /dataset/:id/analyze/:variable", () => {
     expect(imageExport).toHaveBeenCalledTimes(1);
     datasetStore.geoJson = { type: "Point", coordinates: [0, 0] };
     analysisStore.requestData = { ...expectedRequest, dataset_id: "other" };
-    analysisStore.response = { ...result, summary_stats: [] };
+    analysisStore.response = {
+      ...result,
+      provenance: {
+        release_id: "newer-release",
+        declaration_digest: "b".repeat(64),
+      },
+      summary_stats: [],
+    };
     wrapper.unmount();
     finishImages({ png: "data:image/png", svg: "data:image/svg+xml" });
     await vi.waitFor(() => expect(saveAs).toHaveBeenCalledTimes(1));
@@ -307,7 +314,7 @@ describe("route /dataset/:id/analyze/:variable", () => {
     const zip = await JSZip.loadAsync(bytes);
     expect(
       JSON.parse(await zip.file("skope-request.json")!.async("string")),
-    ).toEqual(expectedRequest);
+    ).toEqual({ ...expectedRequest, provenance: result.provenance });
     expect(
       JSON.parse(await zip.file("study-area.geojson")!.async("string")),
     ).toEqual(expectedRequest.selected_area);
