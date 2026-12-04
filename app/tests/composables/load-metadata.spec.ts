@@ -7,6 +7,9 @@ import { useDatasetStore } from "@/stores/dataset";
 import { useMetadataStore } from "@/stores/metadata";
 import metadataFixture from "@/tests/fixtures/metadata-1.0.0.json";
 
+import currentFixture from "@/tests/fixtures/metadata-1.1.0.json";
+import type { Dataset } from "@/types/metadata";
+
 function serve(body: unknown) {
   vi.stubGlobal(
     "fetch",
@@ -53,6 +56,84 @@ describe("loadAllDatasetMetadata", () => {
     const store = useMetadataStore();
     expect(store.updateRequired).toBe(true);
     expect(store.allDatasetMetadata).toEqual([]);
+  });
+
+  it.each(["older release", "unsupported major", "network failure"])(
+    "ignores a delayed %s after a newer refresh",
+    async (kind) => {
+      const previous = currentFixture.datasets[0] as Dataset;
+      const current = {
+        ...previous,
+        release_id: previous.release_id + "-2",
+        variables: previous.variables.map((v) => ({
+          ...v,
+          tile_url_template: "/tiles/new/{timestep}/{z}/{x}/{y}",
+        })),
+      };
+      const dataset = useDatasetStore();
+      dataset.setMetadata(previous);
+      let finish!: (response: Response) => void;
+      let fail!: (reason: Error) => void;
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockImplementationOnce(
+            () =>
+              new Promise<Response>((resolve, reject) => {
+                finish = resolve;
+                fail = reject;
+              }),
+          )
+          .mockResolvedValueOnce(
+            new Response(
+              JSON.stringify({ ...currentFixture, datasets: [current] }),
+            ),
+          ),
+      );
+      const slow = useDatasetMetadata().loadAllDatasetMetadata();
+      await useDatasetMetadata().loadAllDatasetMetadata();
+      if (kind === "network failure") fail(new Error("offline"));
+      else
+        finish(
+          new Response(
+            JSON.stringify(
+              kind === "unsupported major"
+                ? { schema_version: "2.0.0" }
+                : currentFixture,
+            ),
+          ),
+        );
+      expect(await slow).toBe(false);
+      expect(useMetadataStore().updateRequired).toBe(false);
+      expect(useMetadataStore().find(current.id)).toEqual(current);
+      expect(dataset.metadata).toEqual(current);
+    },
+  );
+
+  it("finishes navigation with a newer background catalog", async () => {
+    const current = currentFixture.datasets[0]!;
+    let finish!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              finish = resolve;
+            }),
+        )
+        .mockResolvedValueOnce(new Response(JSON.stringify(currentFixture))),
+    );
+    const navigation = useDatasetMetadata().initializeDataset(current.id);
+    await useDatasetMetadata().loadAllDatasetMetadata();
+    finish(
+      new Response(JSON.stringify({ schema_version: "1.1.0", datasets: [] })),
+    );
+    expect(await navigation).toBe(true);
+    expect(useDatasetStore().metadata).toEqual(current);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("fetches again on every call, so a changed API is noticed", async () => {

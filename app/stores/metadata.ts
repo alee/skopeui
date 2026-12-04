@@ -69,6 +69,7 @@ export const useMetadataStore = defineStore("metadata", {
     },
     // The API sends datasets already sorted by `order`, then ID.
     setAllDatasetMetadata(datasets: Dataset[]) {
+      this.updateRequired = false;
       this.allDatasetMetadata = datasets;
     },
   },

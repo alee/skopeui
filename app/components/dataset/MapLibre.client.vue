@@ -198,8 +198,8 @@ const raster = createRasterController({
   onStale: async () => {
     const expired = tileTemplate.value;
     try {
-      await loadAllDatasetMetadata();
-      if (!disposed && tileTemplate.value === expired)
+      const refreshed = await loadAllDatasetMetadata();
+      if (refreshed && !disposed && tileTemplate.value === expired)
         messageStore.error("Map tiles have expired. Reload the page to retry.");
     } catch {
       if (!disposed)

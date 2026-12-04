@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import { useDatasetMetadata } from "@/composables/useDatasetMetadata";
 import { useSavedAnalysis } from "@/composables/useSavedAnalysis";
 import { useDatasetStore } from "@/stores/dataset";
 import { useMetadataStore } from "@/stores/metadata";
@@ -276,6 +277,47 @@ describe("saved analysis restoration", () => {
     expect(useDatasetStore().metadata).toBeNull();
     expect(useAnalysisStore().requestData).toEqual({});
   });
+
+  it.each(["import first", "refresh first"])(
+    "orders import and background refresh across separate callers: %s",
+    async (order) => {
+      let finish!: (response: Response) => void;
+      vi.mocked(fetch).mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const actions = useDatasetMetadata();
+      const importer = useSavedAnalysis();
+      const old = {
+        ...metadataFixture,
+        datasets: metadataFixture.datasets.map((d) => ({
+          ...d,
+          release_id: "old",
+        })),
+      };
+      if (order === "import first") {
+        const pending = importer.restore(request);
+        const rejected = expect(pending).rejects.toThrow("superseded");
+        await actions.loadAllDatasetMetadata();
+        finish(new Response(JSON.stringify(old)));
+        await rejected;
+        expect(useDatasetStore().metadata).toBeNull();
+      } else {
+        const pending = actions.loadAllDatasetMetadata();
+        await importer.restore({ ...request, provenance: provenanceFixture });
+        finish(new Response(JSON.stringify(old)));
+        expect(await pending).toBe(false);
+        expect(useDatasetStore().metadata?.release_id).toBe(
+          provenanceFixture.release_id,
+        );
+      }
+      expect(useMetadataStore().find(request.dataset_id)?.release_id).toBe(
+        provenanceFixture.release_id,
+      );
+    },
+  );
 
   it("does not apply an import whose metadata initialization was superseded", async () => {
     let reply!: (response: Response) => void;
