@@ -22,7 +22,7 @@
           accept=".geojson"
           style="display: none"
           @change="loadGeoJson"
-        >
+        />
         <v-btn
           size="small"
           color="secondary"
@@ -110,6 +110,7 @@ import AreaReadout from "@/components/dataset/AreaReadout.vue";
 import PanelHeader from "@/components/dataset/PanelHeader.vue";
 import type { ColorbarOptions } from "@/utils/skopeColorbar";
 import { createApiEndpoints } from "@/utils/apiEndpoints";
+import { useDatasetMetadata } from "@/composables/useDatasetMetadata";
 import { useStudyArea } from "@/composables/useStudyArea";
 import { useAppStore } from "@/stores/app";
 import { useDatasetStore } from "@/stores/dataset";
@@ -135,6 +136,7 @@ const route = useRoute();
 const appStore = useAppStore();
 const datasetStore = useDatasetStore();
 const messageStore = useMessagesStore();
+const { loadAllDatasetMetadata } = useDatasetMetadata();
 const studyArea = useStudyArea();
 const { $download } = useNuxtApp();
 const runtimeConfig = useRuntimeConfig();
@@ -162,8 +164,10 @@ const baseLayerOptions = mapBaseLayers.map((provider) => ({
   title: provider.name,
   value: provider.id,
 }));
-const cogBaseUrl = computed(getCogBaseUrl);
-const legendVisible = computed(() => props.displayRaster && !!cogBaseUrl.value);
+const tileTemplate = computed(getTileTemplate);
+const legendVisible = computed(
+  () => props.displayRaster && !!tileTemplate.value,
+);
 // The legend draws the variable's display entry as served, so it shows the
 // same range and palette the API used for the tiles (DISP-004).
 const legendOptions = computed((): ColorbarOptions | null => {
@@ -179,9 +183,8 @@ const legendOptions = computed((): ColorbarOptions | null => {
 });
 
 const raster = createRasterController({
-  baseUrl: () => cogBaseUrl.value,
+  template: () => tileTemplate.value,
   bounds: () => metadata.value?.bbox,
-  displayRaster: () => props.displayRaster,
   legendOptions: () => legendOptions.value,
   legendPosition: () => (isSelectArea.value ? "bottom-right" : "bottom-left"),
   onInvalidLegend: () => {
@@ -191,6 +194,19 @@ const raster = createRasterController({
     messageStore.error(
       "The legend for this variable is missing or invalid, so it can't be displayed.",
     );
+  },
+  onStale: async () => {
+    const expired = tileTemplate.value;
+    try {
+      await loadAllDatasetMetadata();
+      if (!disposed && tileTemplate.value === expired)
+        messageStore.error("Map tiles have expired. Reload the page to retry.");
+    } catch {
+      if (!disposed)
+        messageStore.error(
+          "Unable to refresh map metadata. Reload the page to retry.",
+        );
+    }
   },
   onLoading: (loading) => {
     isStepLoading.value = loading;
@@ -231,14 +247,24 @@ const scene = createMapScene({
   },
 });
 
-function getCogBaseUrl(): string | null {
+function getTileTemplate(): string | null {
   if (!props.displayRaster) return null;
   const datasetId = route.params.id;
   // Select Area has no variable route param; initialization selects the
   // dataset's default variable (or its first variable).
   const varId = route.params.variable ?? datasetStore.variable?.id;
-  if (!datasetId || !varId) return null;
-  return `${endpoints.tiles}/${datasetId}/${varId}`;
+  const variable = datasetStore.variable;
+  if (!varId || metadata.value?.id !== datasetId || variable?.id !== varId)
+    return null;
+  if (variable?.tile_url_template) {
+    if (!variable.tile_url_template.startsWith("/tiles/")) return null;
+    return (
+      runtimeConfig.public.apiBase.replace(/\/+$/, "") +
+      variable.tile_url_template
+    );
+  }
+  // API 1.0 deployments only publish the unversioned tile route.
+  return `${endpoints.tiles}/${datasetId}/${varId}/{timestep}/{z}/{x}/{y}`;
 }
 
 let importSequence = 0;
@@ -313,9 +339,10 @@ watch(
     raster.preloadStep(preloadStep);
   },
 );
-watch(legendOptions, (options) => raster.updateLegend(options));
-watch(legendVisible, (visible) => raster.setLegendVisible(visible));
-watch(cogBaseUrl, () => raster.reset(props.step));
+watch(tileTemplate, () => raster.reset(props.step));
+watch([legendOptions, legendVisible], ([options, visible]) =>
+  raster.updateLegend(visible ? options : null),
+);
 </script>
 
 <style scoped>

@@ -166,6 +166,7 @@ const mocks = vi.hoisted(() => {
     mapInstances,
     MockMap,
     download: vi.fn(),
+    refreshMetadata: vi.fn(),
     messageError: vi.fn(),
     removeAttribution: vi.fn(),
   };
@@ -185,6 +186,10 @@ vi.mock("@/stores/messages", () => ({
     info: vi.fn(),
     dismiss: vi.fn(),
   }),
+}));
+
+vi.mock("@/composables/useDatasetMetadata", () => ({
+  useDatasetMetadata: () => ({ loadAllDatasetMetadata: mocks.refreshMetadata }),
 }));
 
 vi.mock("@/composables/useStudyArea", () => ({
@@ -377,6 +382,7 @@ describe("MapLibre", () => {
   it("[behavior] keeps visualize mode read-only and renders selected area overlay", async () => {
     mocks.routeState.name = "dataset-id-visualize-variable";
     mocks.routeState.params = { id: "paleocar", variable: "tasmax" };
+    mocks.datasetStore.variable = { ...ppt, id: "tasmax" };
     mocks.datasetStore.geoJson = {
       type: "Feature",
       properties: {},
@@ -483,6 +489,7 @@ describe("MapLibre", () => {
     async (id, variableId, step, key) => {
       mocks.routeState.name = "dataset-id";
       mocks.routeState.params = { id };
+      mocks.datasetStore.metadata = { ...mocks.datasetStore.metadata, id };
       mocks.datasetStore.variable = { ...ppt, id: variableId };
 
       const wrapper = mount(MapLibre, {
@@ -692,6 +699,7 @@ describe("MapLibre", () => {
   it("[behavior] outlines the bbox and requests tiles only inside it", async () => {
     mocks.routeState.name = "dataset-id-visualize-variable";
     mocks.routeState.params = { id: "paleocar", variable: "tasmax" };
+    mocks.datasetStore.variable = { ...ppt, id: "tasmax" };
     mocks.datasetStore.metadata = {
       id: "paleocar",
       variables: [],
@@ -1173,6 +1181,71 @@ describe("MapLibre", () => {
     second.unmount();
   });
 
+  it.each(["release", "palette"])(
+    "refreshes stale tiles and legend together after a %s change",
+    async (change) => {
+      const originalStore = mocks.datasetStore;
+      const first = "/tiles/old/{timestep}/{z}/{x}/{y}";
+      const second = "/tiles/new/{timestep}/{z}/{x}/{y}";
+      const store = reactive({
+        ...originalStore,
+        metadata: { ...originalStore.metadata, release_id: "r1" },
+        variable: { ...ppt, tile_url_template: first },
+      });
+      mocks.datasetStore = store;
+      mocks.refreshMetadata.mockImplementationOnce(async () => {
+        if (change === "release")
+          store.metadata = { ...store.metadata, release_id: "r2" };
+        store.variable = {
+          ...store.variable,
+          tile_url_template: second,
+          display: {
+            ...ppt.display,
+            colors:
+              change === "palette"
+                ? ["#123456", "#ffffff"]
+                : ppt.display.colors,
+          },
+        };
+      });
+      const wrapper = mount(MapLibre, {
+        global: { stubs: uiStubs },
+        props: { step: 103 },
+      });
+      try {
+        await flushPromises();
+        const map = mocks.mapInstances[0];
+        const front = () => map.getStyle().sources["cog-source-a"].tiles[0];
+        const legend = map.addControl.mock.calls
+          .map(([control]: any[]) => control)
+          .find((control: any) => control instanceof SkopeColorbar);
+        expect(front()).toBe(
+          "https://test.example.com/tiles/old/0103/{z}/{x}/{y}",
+        );
+        expect(legend._options.colors).toEqual(ppt.display.colors);
+        const stale = [...map.eventHandlers.render];
+        const expired = { sourceId: "cog-source-a", error: { status: 410 } };
+        for (let i = 0; i < 2; i++)
+          map.eventHandlers.error.forEach((handler: Function) =>
+            handler(expired),
+          );
+        await flushPromises();
+        expect(mocks.refreshMetadata).toHaveBeenCalledTimes(1);
+        expect(wrapper.emitted("stepError")).toBeUndefined();
+        expect(front()).toBe(
+          "https://test.example.com/tiles/new/0103/{z}/{x}/{y}",
+        );
+        expect(legend._options.colors).toEqual(store.variable.display.colors);
+        expect(map.getSource("cog-source-b")).toBeUndefined();
+        stale.forEach((handler) => handler());
+        expect(wrapper.emitted("stepReady")).toBeUndefined();
+      } finally {
+        wrapper.unmount();
+        mocks.datasetStore = originalStore;
+      }
+    },
+  );
+
   it("[behavior] replaces the raster when its variable changes without acknowledging the old frame", async () => {
     const previousRoute = mocks.routeState;
     const route = reactive({
@@ -1188,6 +1261,7 @@ describe("MapLibre", () => {
       await flushPromises();
       const map = mocks.mapInstances[0];
       const staleRender = [...map.eventHandlers.render];
+      mocks.datasetStore.variable = { ...ppt, id: "tasmax" };
       route.params.variable = "tasmax";
       await flushPromises();
       staleRender.forEach((handler) => handler());

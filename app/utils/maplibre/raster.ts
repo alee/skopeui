@@ -5,11 +5,11 @@ import { timestepKey } from "@/utils/timeAxis";
 import { FILL_LAYER_ID } from "./config";
 
 interface RasterOptions {
-  baseUrl: () => string | null;
+  template: () => string | null;
   bounds: () => Bbox | undefined;
-  displayRaster: () => boolean;
   legendOptions: () => ColorbarOptions | null;
   legendPosition: () => "bottom-left" | "bottom-right";
+  onStale: () => Promise<void>;
   onInvalidLegend: () => void;
   onLoading: (loading: boolean) => void;
   onReady: (step: number) => void;
@@ -28,11 +28,7 @@ export function createRasterController(options: RasterOptions) {
   let pendingFrameCheck: (() => void) | null = null;
   let pendingFrameSource: string | null = null;
   let pendingFrameStep: number | null = null;
-  // The API colours tiles from the variable's display entry, so the URL carries
-  // no colormap or rescale.
-  function getCogFullUrl(baseUrl: string, step: number) {
-    return `${baseUrl}/${timestepKey(step)}/{z}/{x}/{y}`;
-  }
+  let refreshingMetadata = false;
 
   // Tiles are only requested inside the dataset's bbox, [west, south, east, north].
   function getCogBounds(): Bbox | undefined {
@@ -40,9 +36,9 @@ export function createRasterController(options: RasterOptions) {
   }
 
   function addCogSlot(slot: typeof COG_A, step: number, opacity: number) {
-    const baseUrl = options.baseUrl();
-    if (!map || !isMapLoaded || !baseUrl) return;
-    const url = getCogFullUrl(baseUrl, step);
+    const template = options.template();
+    if (!map || !isMapLoaded || !template) return;
+    const url = template.replace("{timestep}", timestepKey(step));
     const bounds = getCogBounds();
     map.addSource(slot.sourceId, {
       type: "raster",
@@ -123,7 +119,7 @@ export function createRasterController(options: RasterOptions) {
   }
 
   function addCogRasterLayer(step: number) {
-    if (!map || !isMapLoaded || !options.baseUrl()) return;
+    if (!map || !isMapLoaded || !options.template()) return;
     cancelPendingSwap();
     removeCogSlot(cogFront);
     removeCogSlot(cogBack);
@@ -143,7 +139,7 @@ export function createRasterController(options: RasterOptions) {
   }
 
   function updateRasterLayer(step: number) {
-    if (!map || !isMapLoaded || !options.baseUrl()) return;
+    if (!map || !isMapLoaded || !options.template()) return;
     if (!map.getSource(cogFront.sourceId)) {
       addCogRasterLayer(step);
       return;
@@ -161,34 +157,39 @@ export function createRasterController(options: RasterOptions) {
   // One frame of lookahead, using the same source later committed by updateStep.
   // No readiness events or loading indicator until the frame is requested.
   function preloadStep(step: number | null) {
-    if (!map || !isMapLoaded || pendingFrameCheck || !options.baseUrl()) return;
+    if (!map || !isMapLoaded || pendingFrameCheck || !options.template())
+      return;
     if (step === preloadedStep) return;
     removeCogSlot(cogBack);
     preloadedStep = step;
     if (step != null) addCogSlot(cogBack, step, 0);
   }
 
-  function handleError(event: unknown) {
+  function handleError(event: { sourceId?: string; error?: unknown }) {
+    const { sourceId, error } = event;
+    if (sourceId !== cogFront.sourceId && sourceId !== cogBack.sourceId) return;
     if (
-      event &&
-      typeof event === "object" &&
-      "sourceId" in event &&
-      event.sourceId === cogBack.sourceId &&
-      preloadedStep != null
+      typeof error === "object" &&
+      error &&
+      "status" in error &&
+      error.status === 410
     ) {
+      if (!refreshingMetadata) {
+        refreshingMetadata = true;
+        removeCogRasterLayer();
+        void options.onStale().finally(() => {
+          refreshingMetadata = false;
+        });
+      }
+      return;
+    }
+    if (sourceId === cogBack.sourceId && preloadedStep != null) {
       // A speculative failure should not interrupt the visible year. Retry
       // through the normal requested-frame path when its deadline arrives.
       preloadStep(null);
       return;
     }
-    if (
-      !event ||
-      typeof event !== "object" ||
-      !("sourceId" in event) ||
-      !pendingFrameSource ||
-      event.sourceId !== pendingFrameSource
-    )
-      return;
+    if (sourceId !== pendingFrameSource) return;
     const step = pendingFrameStep;
     cancelPendingSwap();
     options.onLoading(false);
@@ -203,28 +204,31 @@ export function createRasterController(options: RasterOptions) {
   }
 
   function initializeLegend() {
-    if (!map || !isMapLoaded || !options.displayRaster()) return;
+    if (!map || !isMapLoaded || !options.template()) return;
     const legend = options.legendOptions();
     if (!legend) {
       options.onInvalidLegend();
       return;
     }
-    colorbar = new SkopeColorbar(legend);
-    map.addControl(colorbar, options.legendPosition());
+    updateLegend(legend);
   }
 
   function reset(step: number) {
     removeCogRasterLayer();
-    if (options.baseUrl()) addCogRasterLayer(step);
+    if (options.template()) addCogRasterLayer(step);
   }
 
   function updateLegend(legend: ColorbarOptions | null) {
-    if (legend) colorbar?.update(legend);
-  }
-
-  function setLegendVisible(visible: boolean) {
-    if (visible) colorbar?.show();
-    else colorbar?.hide();
+    if (!map || !isMapLoaded) return;
+    if (!legend) {
+      colorbar?.hide();
+    } else if (colorbar) {
+      colorbar.update(legend);
+      colorbar.show();
+    } else {
+      colorbar = new SkopeColorbar(legend);
+      map.addControl(colorbar, options.legendPosition());
+    }
   }
 
   function dispose() {
@@ -246,7 +250,6 @@ export function createRasterController(options: RasterOptions) {
     preloadStep,
     reset,
     updateLegend,
-    setLegendVisible,
     dispose,
   };
 }

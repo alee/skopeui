@@ -18,7 +18,9 @@ export function useDatasetMetadata() {
   // Fetched on every page change, not cached, so a UI left open across an API
   // deploy notices a changed schema version on its next navigation (CUT-001).
   async function fetchDatasetMetadata() {
-    return datasetsFromMetadata(await requestJson(endpoints.metadata));
+    return datasetsFromMetadata(
+      await requestJson(endpoints.metadata, { cache: "no-cache" }),
+    );
   }
 
   async function loadAllDatasetMetadata() {

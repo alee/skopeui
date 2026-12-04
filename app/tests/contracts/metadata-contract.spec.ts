@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 
 import { generateMetadataTypes } from "@/scripts/metadata-types.mjs";
 import { metadataErrors } from "@/scripts/metadata-validator.mjs";
-import metadataFixture from "@/tests/fixtures/metadata-1.0.0.json";
+import metadataFixture from "@/tests/fixtures/metadata-1.1.0.json";
 
-describe("/metadata 1.0.0 contract", () => {
+describe("/metadata 1.1.0 contract", () => {
   it("keeps the committed types in step with the schema copy", async () => {
     const committed = readFileSync(
       resolve(import.meta.dirname, "../../types/metadata.ts"),

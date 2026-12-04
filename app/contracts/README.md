@@ -1,6 +1,6 @@
 # Frontend API contracts
 
-`metadata-1.0.0.schema.json` is the existing versioned metadata contract.
+`metadata-1.1.0.schema.json` is the existing versioned metadata contract.
 `timeseries.schema.json` contains request, result, acceptance, status, and error
 models exported from the backend OpenAPI document, including referenced geometry,
 transform, and smoothing definitions. `skope-api.revision` pins the full commit
