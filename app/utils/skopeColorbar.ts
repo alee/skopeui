@@ -9,14 +9,16 @@ function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
-export type ColorbarOptions = {
-  colors: string[];
-  /** The served display range, used unchanged (DISP-004). */
-  range: [number, number];
-  /** A tick count spread evenly over the range, or explicit tick values. */
-  ticks: number | number[];
-  units?: string;
-};
+export type ColorbarOptions =
+  | {
+      colors: string[];
+      /** The served display range, used unchanged (DISP-004). */
+      range: [number, number];
+      /** A tick count spread evenly over the range, or explicit tick values. */
+      ticks: number | number[];
+      units?: string;
+    }
+  | { swatches: { color: string; label: string }[] };
 
 /** The values a `ticks` entry puts on the legend, from the top down. */
 export function tickValues(
@@ -78,6 +80,19 @@ export class SkopeColorbar implements maplibregl.IControl {
 
   private _render(): void {
     if (!this._container) return;
+    if ("swatches" in this._options) {
+      const list = document.createElement("ul");
+      for (const { color, label } of this._options.swatches) {
+        const item = document.createElement("li");
+        const swatch = document.createElement("span");
+        swatch.className = "skope-colorbar__swatch";
+        swatch.style.backgroundColor = color;
+        item.append(swatch, label);
+        list.append(item);
+      }
+      this._container.replaceChildren(list);
+      return;
+    }
     const { BAR_H, BAR_W, PAD } = SkopeColorbar;
     const { colors, range, ticks, units } = this._options;
     const [vmin, vmax] = range;

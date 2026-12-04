@@ -173,7 +173,21 @@ const legendVisible = computed(
 const legendOptions = computed((): ColorbarOptions | null => {
   const variable = datasetStore.variable;
   const display = variable?.display;
-  if (!display?.range || display.colors.length < 2) return null;
+  if (!display) return null;
+  if (display.type === "categorical") {
+    const categories = Object.entries(variable.categories ?? {}).sort(
+      ([a], [b]) => Number(a) - Number(b),
+    );
+    if (!categories.length || categories.length > display.colors.length)
+      return null;
+    return {
+      swatches: categories.map(([code, meaning], index) => ({
+        color: display.colors[index]!,
+        label: variable.labels?.[code] ?? meaning,
+      })),
+    };
+  }
+  if (!display.range || display.colors.length < 2) return null;
   return {
     colors: display.colors,
     range: display.range,
@@ -189,7 +203,7 @@ const raster = createRasterController({
   legendPosition: () => (isSelectArea.value ? "bottom-right" : "bottom-left"),
   onInvalidLegend: () => {
     console.error(
-      `Variable '${datasetStore.variable?.id}' has no continuous display range and colours (got ${JSON.stringify(datasetStore.variable?.display)}). Colorbar will not be shown.`,
+      `Variable '${datasetStore.variable?.id}' has incomplete legend metadata (got ${JSON.stringify(datasetStore.variable?.display)}). Colorbar will not be shown.`,
     );
     messageStore.error(
       "The legend for this variable is missing or invalid, so it can't be displayed.",
@@ -466,6 +480,25 @@ watch([legendOptions, legendVisible], ([options, visible]) =>
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
   pointer-events: none;
   font-size: 11px;
+}
+
+:deep(.skope-colorbar ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:deep(.skope-colorbar li) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:deep(.skope-colorbar__swatch) {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  border: 1px solid rgba(0, 0, 0, 0.25);
 }
 
 :deep(.skope-colorbar__units) {

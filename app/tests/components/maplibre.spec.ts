@@ -1181,6 +1181,70 @@ describe("MapLibre", () => {
     second.unmount();
   });
 
+  it("refreshes binary category swatches and tiles on a palette-only change", async () => {
+    const originalStore = mocks.datasetStore;
+    const store = reactive({
+      ...originalStore,
+      variable: {
+        ...ppt,
+        tile_url_template: "/tiles/first/{timestep}/{z}/{x}/{y}",
+        categories: { 1: "Inside", 0: "Outside" },
+        labels: { 1: "Suitable" },
+        display: {
+          ...ppt.display,
+          type: "categorical",
+          range: null,
+          colors: ["#000000", "#ffffff"],
+        },
+      },
+    });
+    mocks.datasetStore = store;
+    mocks.refreshMetadata.mockImplementationOnce(async () => {
+      store.variable = {
+        ...store.variable,
+        tile_url_template: "/tiles/second/{timestep}/{z}/{x}/{y}",
+        display: { ...store.variable.display, colors: ["#112233", "#445566"] },
+      };
+      return true;
+    });
+    const wrapper = mount(MapLibre, {
+      global: { stubs: uiStubs },
+      props: { step: 103 },
+    });
+    try {
+      await flushPromises();
+      const map = mocks.mapInstances[0];
+      const index = map.addControl.mock.calls.findIndex(
+        ([control]: any[]) => control instanceof SkopeColorbar,
+      );
+      const legend: HTMLElement = map.addControl.mock.results[index].value;
+      const swatches = () =>
+        Array.from(legend.querySelectorAll("li"), (item) => [
+          item.textContent,
+          item.querySelector("span")?.style.backgroundColor,
+        ]);
+      expect(legend.querySelector("linearGradient")).toBeNull();
+      expect(swatches()).toEqual([
+        ["Outside", "rgb(0, 0, 0)"],
+        ["Suitable", "rgb(255, 255, 255)"],
+      ]);
+      const tile = () => map.getStyle().sources["cog-source-a"].tiles[0];
+      expect(tile()).toContain("/tiles/first/0103/");
+      map.eventHandlers.error.forEach((handler: Function) =>
+        handler({ sourceId: "cog-source-a", error: { status: 410 } }),
+      );
+      await flushPromises();
+      expect(tile()).toContain("/tiles/second/0103/");
+      expect(swatches()).toEqual([
+        ["Outside", "rgb(17, 34, 51)"],
+        ["Suitable", "rgb(68, 85, 102)"],
+      ]);
+    } finally {
+      wrapper.unmount();
+      mocks.datasetStore = originalStore;
+    }
+  });
+
   it.each(["release", "palette"])(
     "refreshes stale tiles and legend together after a %s change",
     async (change) => {
