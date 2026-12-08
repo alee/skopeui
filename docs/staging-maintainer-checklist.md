@@ -11,6 +11,60 @@ recovery contract across both services. The automated page checks remain in
 Maintain this plan with changes to the extraction lifecycle. The API's detailed
 contract is in `skope-api/docs/specs/recoverable-extraction-jobs-v1.md`.
 
+## Deploy the UI
+
+On the UI host, install Python 3 and use a clean checkout containing the
+deployment tooling. Authenticate the GitHub CLI with access to the repository's
+Actions artifacts. To deploy an open PR to shared staging, run:
+
+```bash
+make deploy-staging PR=218
+```
+
+Use a PR you trust to run on the staging host. The command requires the latest
+CI run for the current PR head to have succeeded. The bundle must match that run
+and attempt, the PR head and base, and GitHub's current test merge commit. If a
+run predates image archiving, has expired, or tested a stale merge, trigger fresh
+PR CI and try again. Compose uses the tested merge commit in a detached worktree
+and inherits the UI host's runtime settings, including its `.env` file. Keep the
+worktree while its deployment is active.
+
+For a merged commit, check out the exact revision on the matching host and run
+`make deploy-staging` or `make deploy-production`. These commands select a
+successful push build for that revision. Staging and production use the same
+runtime image format, with the API endpoint supplied by Compose at startup.
+The command prints the CI run and attempt, bundle path, tested revision and
+Docker image ID. Record them below after Compose reports the service healthy.
+
+CI retains bundles for 30 days. The host caches downloaded bundles and PR
+worktrees under `${XDG_CACHE_HOME:-~/.cache}/skopeui/image-bundles/`. Use
+`STAGING_BUNDLES_DIR` or `PRODUCTION_BUNDLES_DIR` to set a cache directory outside
+the checkout. Keep the bundle directory and its source revision for rollback
+or a GitHub outage. From a clean checkout at that revision, pass the bundle
+directory containing `manifest.json` and `image.tar.gz`:
+
+```bash
+make deploy-staging DEPLOY_IMAGES=/absolute/path/to/retained/bundle
+```
+
+On the production host use `make deploy-production` with a push bundle.
+PR bundles are staging-only, including when supplied through `DEPLOY_IMAGES`.
+For a PR rollback from its detached checkout, supply the host's runtime
+environment again, for example with `COMPOSE_ENV_FILES=/srv/apps/skope-ui/.env`.
+
+To explicitly build on the host, use a checkout at the desired revision:
+
+```bash
+make deploy-staging LOCAL_BUILD=1
+make deploy-production LOCAL_BUILD=1
+```
+
+Use `PULL=0` if the necessary base images are cached and their registries are
+unavailable. Missing dependencies or citation assets may still require network
+access. Run `make test` before a host build when possible and record the build
+and verification in the run record. `LOCAL_BUILD=1` cannot be combined with
+`PR` or `DEPLOY_IMAGES`.
+
 ## Before inviting testers
 
 - Supply the staging URL, scope of this test round and a contact for a site outage.
@@ -141,8 +195,9 @@ shared Redis records just to force expiration. Record any omitted test and why.
 - [ ] Stale results never replace the current source's results.
 - [ ] Processing timeout, worker loss, and connection failures leave staging
   able to accept and complete fresh work.
-- [ ] Production promotion selects the intended staging-tested images. If a
-  local rebuild is necessary, record it and the validation performed on it.
+- [ ] Production promotion selects the successful push images for the intended
+  release. Record their relationship to the staging-tested revisions and any
+  verification performed on a local rebuild.
 
 ## Run record
 

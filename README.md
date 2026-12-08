@@ -68,13 +68,19 @@ run record to the release or PR.
 
 Each deployment target selects its API endpoint explicitly:
 
-| Target                   | UI image                    | API endpoint                        |
-| ------------------------ | --------------------------- | ----------------------------------- |
-| `make deploy-dev`        | `openskope/skopeui:dev`     | `http://localhost:8001`             |
-| `make deploy-staging`    | `openskope/skopeui:staging` | `https://staging-api.openskope.org` |
-| `make deploy-production` | `openskope/skopeui:prod`    | `https://api.openskope.org`         |
+| Target                   | API endpoint                        |
+| ------------------------ | ----------------------------------- |
+| `make deploy-dev`        | `http://localhost:8001`             |
+| `make deploy-staging`    | `https://staging-api.openskope.org` |
+| `make deploy-production` | `https://api.openskope.org`         |
 
-Deployments build the selected image, replace the running Compose service, and wait for its health check. Use `make config ENVIRONMENT=staging` to inspect the resolved Compose configuration before deploying. Operational commands accept the same environment selection, for example:
+Staging and production deploy a retained, smoke-tested GitHub Actions image by
+its exact Docker image ID and wait for Compose health checks. See the
+[deployment runbook](docs/staging-maintainer-checklist.md#deploy-the-ui) for PR
+deployments, artifact selection, rollback and explicit host builds.
+
+Use `make config ENVIRONMENT=staging` to inspect the base Compose configuration.
+Operational commands accept the same environment selection.
 
 ```bash
 make ps ENVIRONMENT=staging
@@ -82,15 +88,6 @@ make logs ENVIRONMENT=staging
 make restart ENVIRONMENT=staging
 make down ENVIRONMENT=staging
 ```
-
-UI deployments currently build on the application host and do not depend on
-GitHub Actions or its artifacts. During a GitHub outage, use the existing local
-checkout and run `make deploy-staging` or `make deploy-production` as usual.
-Add `PULL=0` to build with cached base images if their registries are unavailable.
-Missing Docker layers, citation tooling, and npm/OS packages can still require
-network access; retain known-good images and the generated citation assets on
-the host for broader outages. A local rebuild does not establish that the
-resulting image passed CI; run `make test` before deployment when possible.
 
 The API URL is read from Nuxt's `runtimeConfig.public.apiBase` at container
 startup. Compose supplies `NUXT_PUBLIC_API_BASE` using the environment defaults
@@ -109,7 +106,10 @@ API paths are resolved by `app/utils/apiEndpoints.ts` from the configured base.
 Analysis options, export README text, and statistics helpers have their own
 utility files. Application state lives in the Pinia stores under `app/stores/`.
 
-The GitHub Actions workflow runs the test suite and builds the production image for pushes and pull requests against `main`. Run `make config ENVIRONMENT=staging` to check the staging runtime settings and `make build ENVIRONMENT=staging` to validate the deployable image before merging an upgrade.
+For pushes and pull requests against `main`, GitHub Actions checks the API contract,
+runs `make test` and `make test-deploy`, then builds, smoke-tests and archives
+the production runtime image. CI embeds the checkout's full Git SHA as the UI
+build ID.
 
 ## Shared content and styling
 

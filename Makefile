@@ -1,6 +1,10 @@
 ENVIRONMENT ?= dev
 COMPOSE_PROJECT_NAME ?= skope-ui
 PULL ?= 1
+LOCAL_BUILD ?= 0
+PR ?=
+DEPLOY_IMAGES ?=
+export LOCAL_BUILD PR DEPLOY_IMAGES COMPOSE_PROJECT_NAME
 
 API_URL_dev := http://localhost:8001
 API_URL_staging := https://staging-api.openskope.org
@@ -32,7 +36,7 @@ CFFCONVERT_IMAGE := ghcr.io/scicodes/cffconvert:v2026.09
 
 .PHONY: help check-environment citations config build buildprod deploy \
 	deploy-dev deploy-staging deploy-production down restart logs ps lint format \
-	fonts deps-web-assets citation-source-check test typecheck clean
+	fonts deps-web-assets citation-source-check test typecheck test-deploy clean
 
 help: ##- Show available targets
 	@echo "usage: make [target] [ENVIRONMENT=dev|staging|prod]"
@@ -69,17 +73,29 @@ build: check-environment citations ##- Build the selected environment's image
 buildprod: override ENVIRONMENT=prod
 buildprod: build
 
-deploy: build ##- Deploy ENVIRONMENT (defaults to dev) and wait for a healthy service
-	$(COMPOSE) up -d --remove-orphans $(if $(filter dev,$(ENVIRONMENT)),--force-recreate --renew-anon-volumes) --wait --wait-timeout 120
+BUILD_ON_HOST = $(or $(filter dev,$(ENVIRONMENT)),$(filter 1,$(LOCAL_BUILD)))
+DEPLOY_LOCAL = $(COMPOSE) up -d --no-build --pull never --remove-orphans \
+	$(if $(filter dev,$(ENVIRONMENT)),--force-recreate --renew-anon-volumes) --wait --wait-timeout 120
+
+deploy: check-environment ##- Deploy ENVIRONMENT (defaults to dev) and wait for a healthy service
+	@case "$$LOCAL_BUILD" in 0|1) ;; *) echo 'LOCAL_BUILD must be 0 or 1' >&2; exit 2;; esac
+	@if [ -n "$$PR" ] && { [ "$(ENVIRONMENT)" != staging ] || [ -n "$$DEPLOY_IMAGES" ]; }; then \
+		echo 'PR is staging-only and cannot be combined with DEPLOY_IMAGES' >&2; exit 2; \
+	fi
+	@if [ "$(ENVIRONMENT)" = dev ] || [ "$$LOCAL_BUILD" = 1 ]; then \
+		test -z "$$PR$$DEPLOY_IMAGES" || { echo 'Local builds cannot be combined with PR or DEPLOY_IMAGES' >&2; exit 2; }; \
+	fi
+	$(if $(BUILD_ON_HOST),$(MAKE) build ENVIRONMENT=$(ENVIRONMENT))
+	$(if $(BUILD_ON_HOST),$(DEPLOY_LOCAL),python3 scripts/runtime-image.py deploy $(ENVIRONMENT))
 
 deploy-dev: override ENVIRONMENT=dev
 deploy-dev: deploy ##- Build and deploy the local development environment
 
 deploy-staging: override ENVIRONMENT=staging
-deploy-staging: deploy ##- Build and deploy staging against staging-api.openskope.org
+deploy-staging: deploy ##- Deploy tested staging image (PR=218 selects PR CI; LOCAL_BUILD=1 builds here)
 
 deploy-production: override ENVIRONMENT=prod
-deploy-production: deploy ##- Build and deploy production against api.openskope.org
+deploy-production: deploy ##- Deploy tested production image (LOCAL_BUILD=1 builds here)
 
 down: check-environment ##- Stop and remove the selected environment's containers
 	$(COMPOSE) down
@@ -109,6 +125,9 @@ test typecheck: check-environment citations
 	$(TEST_COMPOSE) build web
 	@trap '$(TEST_COMPOSE) down --remove-orphans' EXIT INT TERM; \
 		$(TEST_COMPOSE) run --rm web npm run $@
+
+test-deploy: ##- Run deployment regression tests without a Docker daemon
+	python3 -m unittest discover -s tests
 
 clean: ##- Remove generated local build inputs
 	rm -f $(CITATION_TXT_FILE) $(CITATION_BIB_FILE)
