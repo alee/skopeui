@@ -4,7 +4,13 @@ import type { TimeseriesRequest, TimeRange } from "@/types/timeseries";
 import type { SavedAnalysisRequest } from "@/types/api";
 import type { Dataset } from "@/types/metadata";
 import { defaultAnalysisOptions } from "@/types/api";
-import { axisYears, timeSpan } from "@/utils/timeAxis";
+import {
+  annualAxisMessage,
+  annualRangeKey,
+  axisYears,
+  timeSpan,
+} from "@/utils/timeAxis";
+import { readReleaseProvenance } from "@/utils/releaseProvenance";
 import { parseImportedStudyArea } from "@/utils/studyArea";
 
 // OpenAPI's discriminator is an annotation here; oneOf enforces the variants.
@@ -68,39 +74,14 @@ export function parseTimeseriesRequest(input: unknown): TimeseriesRequest {
   };
 }
 
-function year(key: string): number {
-  const parts = key.match(
-    /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:Z|[+-](\d{2}):(\d{2}))?)?)?)?$/,
-  );
-  if (!parts) invalid("Use ISO dates for the time range.");
-  const [y, month, day, hour, minute, second, zoneHour, zoneMinute] = parts
-    .slice(1)
-    .map((part) => (part === undefined ? undefined : Number(part)));
-  const m = month ?? 1;
-  const leap = y! % 4 === 0 && (y! % 100 !== 0 || y! % 400 === 0);
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  if (
-    !y ||
-    m < 1 ||
-    m > 12 ||
-    (day ?? 1) < 1 ||
-    (day ?? 1) > days[m - 1]! ||
-    (hour ?? 0) > 23 ||
-    (minute ?? 0) > 59 ||
-    (second ?? 0) > 59 ||
-    (zoneHour ?? 0) > 23 ||
-    (zoneMinute ?? 0) > 59
-  ) {
-    invalid("The time range contains an invalid calendar date.");
-  }
-  return y;
-}
-
 function rangeYears(range: TimeRange): [number, number] {
-  const bounds: [number, number] = [year(range.gte), year(range.lte)];
-  if (range.gte > range.lte)
+  const start = annualRangeKey(range.gte);
+  const end = annualRangeKey(range.lte);
+  if (!start || !end)
+    invalid("Annual range bounds must identify the start of a calendar year.");
+  if (start > end)
     invalid("The start of the time range must not follow its end.");
-  return bounds;
+  return [Number(start), Number(end)];
 }
 
 export function parseSavedAnalysis(input: unknown): SavedAnalysisRequest {
@@ -130,7 +111,14 @@ export function parseSavedAnalysis(input: unknown): SavedAnalysisRequest {
     )
       invalid("Centered smoothing requires an odd window width.");
   }
-  return { ...request, time_range: request.time_range };
+  const saved = { ...request, time_range: request.time_range };
+  if (input && typeof input === "object" && "provenance" in input) {
+    const provenance = readReleaseProvenance(input.provenance);
+    if (!provenance)
+      invalid("The saved analysis has invalid release provenance.");
+    return { ...saved, provenance };
+  }
+  return saved;
 }
 
 /** Validate against fresh metadata before any selected dataset or area changes. */
@@ -145,8 +133,15 @@ export function validateSavedAnalysisDataset(
     invalid(
       "Unable to initialize the saved analysis: its dataset or variable is unavailable.",
     );
-  if (dataset.time.precision !== "year")
-    invalid("This interface supports annual datasets only.");
+  if (
+    request.provenance &&
+    (request.provenance.release_id !== dataset.release_id ||
+      request.provenance.declaration_digest !== dataset.declaration_digest)
+  )
+    invalid(
+      "The saved analysis was computed from a different dataset release. Its release ID or declaration digest differs from the current catalog.",
+    );
+  if (dataset.time.precision !== "year") invalid(annualAxisMessage);
   const [start, end] = rangeYears(request.time_range);
   const [minimum, maximum] = timeSpan(dataset.time);
   if (

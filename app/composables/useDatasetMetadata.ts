@@ -8,6 +8,13 @@ import {
 import { useDatasetStore } from "@/stores/dataset";
 import { useMetadataStore } from "@/stores/metadata";
 import { useStudyArea } from "@/composables/useStudyArea";
+import type { Dataset } from "@/types/metadata";
+
+// Each Pinia instance orders all catalog consumers, including saved imports.
+const latestRefresh = new WeakMap<
+  ReturnType<typeof useMetadataStore>,
+  Promise<Dataset[]>
+>();
 
 export function useDatasetMetadata() {
   const endpoints = createApiEndpoints(useRuntimeConfig().public.apiBase);
@@ -17,21 +24,42 @@ export function useDatasetMetadata() {
 
   // Fetched on every page change, not cached, so a UI left open across an API
   // deploy notices a changed schema version on its next navigation (CUT-001).
-  async function fetchDatasetMetadata() {
-    return datasetsFromMetadata(await requestJson(endpoints.metadata));
+  async function refreshCatalog(
+    apply: (catalog: Dataset[]) => void,
+    navigationIsCurrent?: () => boolean,
+  ) {
+    let read = requestJson(endpoints.metadata, { cache: "no-cache" }).then(
+      datasetsFromMetadata,
+    );
+    latestRefresh.set(metadataStore, read);
+    for (;;) {
+      try {
+        const catalog = await read;
+        if (latestRefresh.get(metadataStore) === read) {
+          if (navigationIsCurrent && !navigationIsCurrent()) return false;
+          apply(catalog);
+          return true;
+        }
+      } catch (error) {
+        if (latestRefresh.get(metadataStore) === read) {
+          if (error instanceof UnsupportedMetadataVersionError)
+            metadataStore.setUpdateRequired();
+          throw error;
+        }
+      }
+      // Only an active navigation needs the newer read to finish selecting
+      // its dataset. Background refreshes and superseded imports can stop.
+      if (!navigationIsCurrent?.()) return false;
+      read = latestRefresh.get(metadataStore)!;
+    }
   }
 
-  async function loadAllDatasetMetadata() {
-    try {
-      metadataStore.setAllDatasetMetadata(await fetchDatasetMetadata());
+  function loadAllDatasetMetadata() {
+    return refreshCatalog((catalog) => {
+      metadataStore.setAllDatasetMetadata(catalog);
       const activeId = datasetStore.metadata?.id;
       if (activeId) datasetStore.setMetadata(metadataStore.find(activeId));
-    } catch (error) {
-      if (error instanceof UnsupportedMetadataVersionError) {
-        metadataStore.setUpdateRequired();
-      }
-      throw error;
-    }
+    });
   }
 
   async function initializeDataset(
@@ -54,24 +82,18 @@ export function useDatasetMetadata() {
     // while its metadata is loading.
     datasetStore.setMetadata(null);
     const isCurrent = datasetStore.beginInitialization();
-    await loadAllDatasetMetadata();
-    if (!isCurrent()) return false;
-
-    const datasetMetadata = metadataStore.find(metadataId);
-    if (datasetMetadata == null) {
-      datasetStore.setMetadata(null);
-      return false;
-    }
-
-    datasetStore.setMetadata(datasetMetadata);
-
-    if (variableId != null) datasetStore.setVariable(variableId);
-
-    if (typeof window !== "undefined") {
-      studyArea.restore();
-    }
-    return true;
+    let found = false;
+    await refreshCatalog((catalog) => {
+      metadataStore.setAllDatasetMetadata(catalog);
+      const selected = metadataStore.find(metadataId);
+      datasetStore.setMetadata(selected);
+      if (!selected) return;
+      found = true;
+      if (variableId != null) datasetStore.setVariable(variableId);
+      if (typeof window !== "undefined") studyArea.restore();
+    }, isCurrent);
+    return found;
   }
 
-  return { loadAllDatasetMetadata, initializeDataset, fetchDatasetMetadata };
+  return { loadAllDatasetMetadata, initializeDataset, refreshCatalog };
 }

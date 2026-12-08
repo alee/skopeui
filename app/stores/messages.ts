@@ -18,8 +18,8 @@ export const useMessagesStore = defineStore("messages", {
     info(message: string, options: { keepOnNavigation?: boolean } = {}) {
       this.messages.push({ type: "info", message, ...options });
     },
-    warning(message: string) {
-      this.messages.push({ type: "warning", message });
+    warning(message: string, options: { keepOnNavigation?: boolean } = {}) {
+      this.messages.push({ type: "warning", message, ...options });
     },
     error(message: string) {
       this.messages.push({ type: "error", message });

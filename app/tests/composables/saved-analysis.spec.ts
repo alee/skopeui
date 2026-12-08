@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import { useDatasetMetadata } from "@/composables/useDatasetMetadata";
 import { useSavedAnalysis } from "@/composables/useSavedAnalysis";
 import { useDatasetStore } from "@/stores/dataset";
 import { useMetadataStore } from "@/stores/metadata";
+import { useMessagesStore } from "@/stores/messages";
 import { useAnalysisStore } from "@/stores/analysis";
 import metadataFixture from "@/tests/fixtures/metadata-1.0.0.json";
 import multipolygonRequest from "@/tests/fixtures/saved-analysis-multipolygon.json";
@@ -18,7 +20,10 @@ import { captureAnalysisExport } from "@/utils/analysisExport";
 import { parseTimeseriesRequest } from "@/utils/savedAnalysis";
 import { parseImportedStudyArea } from "@/utils/studyArea";
 import { extractionGeometry } from "@/utils/extractionIdentity";
-import { timeSeriesResponseFixture } from "@/tests/fixtures/page-fixtures";
+import {
+  timeSeriesResponseFixture,
+  provenanceFixture,
+} from "@/tests/fixtures/page-fixtures";
 import type { SavedAnalysisRequest } from "@/types/api";
 
 const request = {
@@ -45,6 +50,70 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("saved analysis restoration", () => {
+  it("verifies a saved release against the fresh catalog before restoring", async () => {
+    const saved = { ...request, provenance: provenanceFixture };
+    const restored = await useSavedAnalysis().restore(saved);
+    expect(restored.provenance).toEqual(saved.provenance);
+    expect(useDatasetStore().metadata?.release_id).toBe(
+      saved.provenance.release_id,
+    );
+    expect(useAnalysisStore().requestData).not.toHaveProperty("provenance");
+    expect(useMessagesStore().messages).toEqual([]);
+  });
+
+  it.each([
+    { ...provenanceFixture, release_id: "earlier-release" },
+    { ...provenanceFixture, declaration_digest: "0".repeat(64) },
+  ])(
+    "refuses a changed source before replacing any selection or requesting results",
+    async (provenance) => {
+      const dataset = useDatasetStore();
+      const analysis = useAnalysisStore();
+      dataset.setGeoJson({ type: "Point", coordinates: [1, 2] });
+      const before = JSON.stringify([
+        dataset.$state,
+        analysis.$state,
+        useMetadataStore().$state,
+      ]);
+      await expect(
+        useSavedAnalysis().restore({ ...request, provenance }),
+      ).rejects.toThrow("different dataset release");
+      expect(
+        JSON.stringify([
+          dataset.$state,
+          analysis.$state,
+          useMetadataStore().$state,
+        ]),
+      ).toBe(before);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(fetch).mock.calls[0]?.[0]).toMatch(/\/metadata$/);
+    },
+  );
+
+  it("restores a legacy request and keeps its unverified-source warning across navigation", async () => {
+    await useSavedAnalysis().restore(request);
+    expect(useDatasetStore().metadata?.id).toBe(request.dataset_id);
+    const messages = useMessagesStore();
+    messages.clearOnNavigation();
+    expect(messages.messages).toEqual([
+      { type: "warning", message: expect.stringContaining("unverified") },
+    ]);
+  });
+
+  it.each([
+    null,
+    { release_id: "r1" },
+    { ...provenanceFixture, declaration_digest: "" },
+  ])(
+    "rejects malformed provenance instead of treating it as legacy",
+    async (provenance) => {
+      await expect(
+        useSavedAnalysis().restore({ ...request, provenance }),
+      ).rejects.toThrow("invalid release provenance");
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
   const geometry = multipolygonRequest.selected_area.geometry;
   const shapes = [
     { name: "point", area: request.selected_area },
@@ -119,6 +188,38 @@ describe("saved analysis restoration", () => {
     },
   );
 
+  it.each([
+    { gte: "0103-01-01", lte: "0103" },
+    { gte: "0103", lte: "0103-01-01" },
+  ])(
+    "restores equivalent annual output and reference bounds %o",
+    async (range) => {
+      const transform = { type: "ZScoreFixedInterval", time_range: range };
+      await useSavedAnalysis().restore({
+        ...request,
+        time_range: range,
+        transform,
+      });
+      expect(useDatasetStore().temporalRange).toEqual([103, 103]);
+      expect(useAnalysisStore().requestData.transform).toEqual(transform);
+    },
+  );
+
+  it.each([
+    { gte: "1501-01", lte: "1500" },
+    { gte: "1500", lte: "1501-02-01" },
+  ])("rejects invalid annual bounds %o in either range", async (range) => {
+    for (const options of [
+      { time_range: range },
+      { transform: { type: "ZScoreFixedInterval", time_range: range } },
+    ]) {
+      await expect(
+        useSavedAnalysis().restore({ ...request, ...options }),
+      ).rejects.toThrow();
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("restores a downloaded MultiPolygon analysis without changing its geometry or options", async () => {
     await useSavedAnalysis().restore(multipolygonRequest);
     expect(useAnalysisStore().requestData).toEqual(multipolygonRequest);
@@ -176,6 +277,47 @@ describe("saved analysis restoration", () => {
     expect(useDatasetStore().metadata).toBeNull();
     expect(useAnalysisStore().requestData).toEqual({});
   });
+
+  it.each(["import first", "refresh first"])(
+    "orders import and background refresh across separate callers: %s",
+    async (order) => {
+      let finish!: (response: Response) => void;
+      vi.mocked(fetch).mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const actions = useDatasetMetadata();
+      const importer = useSavedAnalysis();
+      const old = {
+        ...metadataFixture,
+        datasets: metadataFixture.datasets.map((d) => ({
+          ...d,
+          release_id: "old",
+        })),
+      };
+      if (order === "import first") {
+        const pending = importer.restore(request);
+        const rejected = expect(pending).rejects.toThrow("superseded");
+        await actions.loadAllDatasetMetadata();
+        finish(new Response(JSON.stringify(old)));
+        await rejected;
+        expect(useDatasetStore().metadata).toBeNull();
+      } else {
+        const pending = actions.loadAllDatasetMetadata();
+        await importer.restore({ ...request, provenance: provenanceFixture });
+        finish(new Response(JSON.stringify(old)));
+        expect(await pending).toBe(false);
+        expect(useDatasetStore().metadata?.release_id).toBe(
+          provenanceFixture.release_id,
+        );
+      }
+      expect(useMetadataStore().find(request.dataset_id)?.release_id).toBe(
+        provenanceFixture.release_id,
+      );
+    },
+  );
 
   it("does not apply an import whose metadata initialization was superseded", async () => {
     let reply!: (response: Response) => void;

@@ -6,6 +6,7 @@ import type {
   ExtractionAcceptedResponse,
 } from "@/types/timeseries";
 import type { SuccessfulJobStatus } from "@/types/api";
+import { readReleaseProvenance } from "@/utils/releaseProvenance";
 import { createApiEndpoints } from "@/utils/apiEndpoints";
 import { requestJson, RequestFailure } from "@/utils/requestJson";
 
@@ -114,7 +115,13 @@ export function createTimeSeriesApi(apiBase: string) {
             "INVALID_RESPONSE",
             "The extraction service returned no job ID.",
           );
-        return result.job_id;
+        const provenance = readReleaseProvenance(result);
+        if (!provenance)
+          throw new RequestFailure(
+            "INVALID_RESPONSE",
+            "The extraction service returned invalid release provenance.",
+          );
+        return { job_id: result.job_id, provenance };
       } catch (error) {
         if (!retryable(error)) throw error;
         lastError = error;

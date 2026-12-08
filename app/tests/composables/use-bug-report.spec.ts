@@ -1,3 +1,4 @@
+import { provenanceFixture } from "@/tests/fixtures/page-fixtures";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { useBugReport } from "@/composables/useBugReport";
@@ -44,7 +45,10 @@ it("captures the current job and freezes the selection before checking API versi
     },
     source,
   );
-  useExtractionStore().jobIds[key] = "known-job";
+  useExtractionStore().acceptedJobs[key] = {
+    job_id: "known-job",
+    provenance: provenanceFixture,
+  };
   let complete!: (value: { build_id: string; environment: string }) => void;
   vi.mocked(requestJson).mockReturnValueOnce(
     new Promise((resolve) => {

@@ -1,10 +1,12 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { defineComponent, h, nextTick, reactive } from "vue";
+import { defineComponent, h, nextTick, reactive, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createGeomanInstance } from "@geoman-io/maplibre-geoman-free";
 import MapLibre from "@/components/dataset/MapLibre.client.vue";
 import metadataFixture from "@/tests/fixtures/metadata-1.0.0.json";
+import { axisYears } from "@/utils/timeAxis";
+import { useRasterPlayback } from "@/composables/useRasterPlayback";
 import { SkopeColorbar } from "@/utils/skopeColorbar";
 
 const ppt = metadataFixture.datasets[0]!.variables[0]!;
@@ -164,6 +166,7 @@ const mocks = vi.hoisted(() => {
     mapInstances,
     MockMap,
     download: vi.fn(),
+    refreshMetadata: vi.fn(),
     messageError: vi.fn(),
     removeAttribution: vi.fn(),
   };
@@ -183,6 +186,10 @@ vi.mock("@/stores/messages", () => ({
     info: vi.fn(),
     dismiss: vi.fn(),
   }),
+}));
+
+vi.mock("@/composables/useDatasetMetadata", () => ({
+  useDatasetMetadata: () => ({ loadAllDatasetMetadata: mocks.refreshMetadata }),
 }));
 
 vi.mock("@/composables/useStudyArea", () => ({
@@ -375,6 +382,7 @@ describe("MapLibre", () => {
   it("[behavior] keeps visualize mode read-only and renders selected area overlay", async () => {
     mocks.routeState.name = "dataset-id-visualize-variable";
     mocks.routeState.params = { id: "paleocar", variable: "tasmax" };
+    mocks.datasetStore.variable = { ...ppt, id: "tasmax" };
     mocks.datasetStore.geoJson = {
       type: "Feature",
       properties: {},
@@ -409,6 +417,50 @@ describe("MapLibre", () => {
     expect(map.getLayer("study-area-display-outline")).toBeDefined();
   });
 
+  it("requests the first and next declared tile keys during P2Y playback", async () => {
+    mocks.routeState.name = "dataset-id-visualize-variable";
+    mocks.routeState.params = { id: "paleocar", variable: "ppt_annual" };
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          const years = axisYears({
+            kind: "regular",
+            precision: "year",
+            origin: "0103",
+            end: "0107",
+            count: 3,
+            step: "P2Y",
+            values: null,
+          });
+          const playback = useRasterPlayback(ref(years), ref([103, 107]), 103);
+          playback.togglePlay();
+          return () =>
+            h(MapLibre, {
+              step: playback.requestedStep.value,
+              preloadStep: playback.preloadStep.value,
+              onStepReady: playback.frameReady,
+            });
+        },
+      }),
+      { global: { stubs: uiStubs } },
+    );
+    await flushPromises();
+    const map = mocks.mapInstances[0];
+    for (let i = 0; i < 2; i++) {
+      [...map.eventHandlers.render].forEach((fn: Function) => fn());
+    }
+    await nextTick();
+    const sources = map.getStyle().sources;
+    expect([
+      sources["cog-source-a"].tiles[0],
+      sources["cog-source-b"].tiles[0],
+    ]).toEqual([
+      "https://test.example.com/tiles/paleocar/ppt_annual/0103/{z}/{x}/{y}",
+      "https://test.example.com/tiles/paleocar/ppt_annual/0105/{z}/{x}/{y}",
+    ]);
+    wrapper.unmount();
+  });
+
   it("[behavior] requests tiles by the timestep's key, leaving colouring to the API", async () => {
     mocks.routeState.name = "dataset-id-visualize-variable";
     mocks.routeState.params = { id: "paleocar", variable: "ppt_annual" };
@@ -437,6 +489,7 @@ describe("MapLibre", () => {
     async (id, variableId, step, key) => {
       mocks.routeState.name = "dataset-id";
       mocks.routeState.params = { id };
+      mocks.datasetStore.metadata = { ...mocks.datasetStore.metadata, id };
       mocks.datasetStore.variable = { ...ppt, id: variableId };
 
       const wrapper = mount(MapLibre, {
@@ -646,6 +699,7 @@ describe("MapLibre", () => {
   it("[behavior] outlines the bbox and requests tiles only inside it", async () => {
     mocks.routeState.name = "dataset-id-visualize-variable";
     mocks.routeState.params = { id: "paleocar", variable: "tasmax" };
+    mocks.datasetStore.variable = { ...ppt, id: "tasmax" };
     mocks.datasetStore.metadata = {
       id: "paleocar",
       variables: [],
@@ -1127,6 +1181,135 @@ describe("MapLibre", () => {
     second.unmount();
   });
 
+  it("refreshes binary category swatches and tiles on a palette-only change", async () => {
+    const originalStore = mocks.datasetStore;
+    const store = reactive({
+      ...originalStore,
+      variable: {
+        ...ppt,
+        tile_url_template: "/tiles/first/{timestep}/{z}/{x}/{y}",
+        categories: { 1: "Inside", 0: "Outside" },
+        labels: { 1: "Suitable" },
+        display: {
+          ...ppt.display,
+          type: "categorical",
+          range: null,
+          colors: ["#000000", "#ffffff"],
+        },
+      },
+    });
+    mocks.datasetStore = store;
+    mocks.refreshMetadata.mockImplementationOnce(async () => {
+      store.variable = {
+        ...store.variable,
+        tile_url_template: "/tiles/second/{timestep}/{z}/{x}/{y}",
+        display: { ...store.variable.display, colors: ["#112233", "#445566"] },
+      };
+      return true;
+    });
+    const wrapper = mount(MapLibre, {
+      global: { stubs: uiStubs },
+      props: { step: 103 },
+    });
+    try {
+      await flushPromises();
+      const map = mocks.mapInstances[0];
+      const index = map.addControl.mock.calls.findIndex(
+        ([control]: any[]) => control instanceof SkopeColorbar,
+      );
+      const legend: HTMLElement = map.addControl.mock.results[index].value;
+      const swatches = () =>
+        Array.from(legend.querySelectorAll("li"), (item) => [
+          item.textContent,
+          item.querySelector("span")?.style.backgroundColor,
+        ]);
+      expect(legend.querySelector("linearGradient")).toBeNull();
+      expect(swatches()).toEqual([
+        ["Outside", "rgb(0, 0, 0)"],
+        ["Suitable", "rgb(255, 255, 255)"],
+      ]);
+      const tile = () => map.getStyle().sources["cog-source-a"].tiles[0];
+      expect(tile()).toContain("/tiles/first/0103/");
+      map.eventHandlers.error.forEach((handler: Function) =>
+        handler({ sourceId: "cog-source-a", error: { status: 410 } }),
+      );
+      await flushPromises();
+      expect(tile()).toContain("/tiles/second/0103/");
+      expect(swatches()).toEqual([
+        ["Outside", "rgb(17, 34, 51)"],
+        ["Suitable", "rgb(68, 85, 102)"],
+      ]);
+    } finally {
+      wrapper.unmount();
+      mocks.datasetStore = originalStore;
+    }
+  });
+
+  it.each(["release", "palette"])(
+    "refreshes stale tiles and legend together after a %s change",
+    async (change) => {
+      const originalStore = mocks.datasetStore;
+      const first = "/tiles/old/{timestep}/{z}/{x}/{y}";
+      const second = "/tiles/new/{timestep}/{z}/{x}/{y}";
+      const store = reactive({
+        ...originalStore,
+        metadata: { ...originalStore.metadata, release_id: "r1" },
+        variable: { ...ppt, tile_url_template: first },
+      });
+      mocks.datasetStore = store;
+      mocks.refreshMetadata.mockImplementationOnce(async () => {
+        if (change === "release")
+          store.metadata = { ...store.metadata, release_id: "r2" };
+        store.variable = {
+          ...store.variable,
+          tile_url_template: second,
+          display: {
+            ...ppt.display,
+            colors:
+              change === "palette"
+                ? ["#123456", "#ffffff"]
+                : ppt.display.colors,
+          },
+        };
+      });
+      const wrapper = mount(MapLibre, {
+        global: { stubs: uiStubs },
+        props: { step: 103 },
+      });
+      try {
+        await flushPromises();
+        const map = mocks.mapInstances[0];
+        const front = () => map.getStyle().sources["cog-source-a"].tiles[0];
+        const legend = map.addControl.mock.calls
+          .map(([control]: any[]) => control)
+          .find((control: any) => control instanceof SkopeColorbar);
+        expect(front()).toBe(
+          "https://test.example.com/tiles/old/0103/{z}/{x}/{y}",
+        );
+        expect(legend._options.colors).toEqual(ppt.display.colors);
+        const stale = [...map.eventHandlers.render];
+        const expired = { sourceId: "cog-source-a", error: { status: 410 } };
+        for (let i = 0; i < 2; i++)
+          map.eventHandlers.error.forEach((handler: Function) =>
+            handler(expired),
+          );
+        await flushPromises();
+        expect(mocks.refreshMetadata).toHaveBeenCalledTimes(1);
+        expect(wrapper.emitted("stepError")).toBeUndefined();
+        expect(front()).toBe(
+          "https://test.example.com/tiles/new/0103/{z}/{x}/{y}",
+        );
+        expect(legend._options.colors).toEqual(store.variable.display.colors);
+        expect(map.getSource("cog-source-b")).toBeUndefined();
+        stale.forEach((handler) => handler());
+        expect(wrapper.emitted("stepReady")).toBeUndefined();
+      } finally {
+        wrapper.unmount();
+        mocks.datasetStore = originalStore;
+      }
+    },
+  );
+
   it("[behavior] replaces the raster when its variable changes without acknowledging the old frame", async () => {
     const previousRoute = mocks.routeState;
     const route = reactive({
@@ -1142,6 +1325,7 @@ describe("MapLibre", () => {
       await flushPromises();
       const map = mocks.mapInstances[0];
       const staleRender = [...map.eventHandlers.render];
+      mocks.datasetStore.variable = { ...ppt, id: "tasmax" };
       route.params.variable = "tasmax";
       await flushPromises();
       staleRender.forEach((handler) => handler());

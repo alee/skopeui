@@ -22,7 +22,7 @@
           accept=".geojson"
           style="display: none"
           @change="loadGeoJson"
-        >
+        />
         <v-btn
           size="small"
           color="secondary"
@@ -110,6 +110,7 @@ import AreaReadout from "@/components/dataset/AreaReadout.vue";
 import PanelHeader from "@/components/dataset/PanelHeader.vue";
 import type { ColorbarOptions } from "@/utils/skopeColorbar";
 import { createApiEndpoints } from "@/utils/apiEndpoints";
+import { useDatasetMetadata } from "@/composables/useDatasetMetadata";
 import { useStudyArea } from "@/composables/useStudyArea";
 import { useAppStore } from "@/stores/app";
 import { useDatasetStore } from "@/stores/dataset";
@@ -135,6 +136,7 @@ const route = useRoute();
 const appStore = useAppStore();
 const datasetStore = useDatasetStore();
 const messageStore = useMessagesStore();
+const { loadAllDatasetMetadata } = useDatasetMetadata();
 const studyArea = useStudyArea();
 const { $download } = useNuxtApp();
 const runtimeConfig = useRuntimeConfig();
@@ -162,14 +164,30 @@ const baseLayerOptions = mapBaseLayers.map((provider) => ({
   title: provider.name,
   value: provider.id,
 }));
-const cogBaseUrl = computed(getCogBaseUrl);
-const legendVisible = computed(() => props.displayRaster && !!cogBaseUrl.value);
+const tileTemplate = computed(getTileTemplate);
+const legendVisible = computed(
+  () => props.displayRaster && !!tileTemplate.value,
+);
 // The legend draws the variable's display entry as served, so it shows the
 // same range and palette the API used for the tiles (DISP-004).
 const legendOptions = computed((): ColorbarOptions | null => {
   const variable = datasetStore.variable;
   const display = variable?.display;
-  if (!display?.range || display.colors.length < 2) return null;
+  if (!display) return null;
+  if (display.type === "categorical") {
+    const categories = Object.entries(variable.categories ?? {}).sort(
+      ([a], [b]) => Number(a) - Number(b),
+    );
+    if (!categories.length || categories.length > display.colors.length)
+      return null;
+    return {
+      swatches: categories.map(([code, meaning], index) => ({
+        color: display.colors[index]!,
+        label: variable.labels?.[code] ?? meaning,
+      })),
+    };
+  }
+  if (!display.range || display.colors.length < 2) return null;
   return {
     colors: display.colors,
     range: display.range,
@@ -179,18 +197,30 @@ const legendOptions = computed((): ColorbarOptions | null => {
 });
 
 const raster = createRasterController({
-  baseUrl: () => cogBaseUrl.value,
+  template: () => tileTemplate.value,
   bounds: () => metadata.value?.bbox,
-  displayRaster: () => props.displayRaster,
   legendOptions: () => legendOptions.value,
   legendPosition: () => (isSelectArea.value ? "bottom-right" : "bottom-left"),
   onInvalidLegend: () => {
     console.error(
-      `Variable '${datasetStore.variable?.id}' has no continuous display range and colours (got ${JSON.stringify(datasetStore.variable?.display)}). Colorbar will not be shown.`,
+      `Variable '${datasetStore.variable?.id}' has incomplete legend metadata (got ${JSON.stringify(datasetStore.variable?.display)}). Colorbar will not be shown.`,
     );
     messageStore.error(
       "The legend for this variable is missing or invalid, so it can't be displayed.",
     );
+  },
+  onStale: async () => {
+    const expired = tileTemplate.value;
+    try {
+      const refreshed = await loadAllDatasetMetadata();
+      if (refreshed && !disposed && tileTemplate.value === expired)
+        messageStore.error("Map tiles have expired. Reload the page to retry.");
+    } catch {
+      if (!disposed)
+        messageStore.error(
+          "Unable to refresh map metadata. Reload the page to retry.",
+        );
+    }
   },
   onLoading: (loading) => {
     isStepLoading.value = loading;
@@ -231,14 +261,24 @@ const scene = createMapScene({
   },
 });
 
-function getCogBaseUrl(): string | null {
+function getTileTemplate(): string | null {
   if (!props.displayRaster) return null;
   const datasetId = route.params.id;
   // Select Area has no variable route param; initialization selects the
   // dataset's default variable (or its first variable).
   const varId = route.params.variable ?? datasetStore.variable?.id;
-  if (!datasetId || !varId) return null;
-  return `${endpoints.tiles}/${datasetId}/${varId}`;
+  const variable = datasetStore.variable;
+  if (!varId || metadata.value?.id !== datasetId || variable?.id !== varId)
+    return null;
+  if (variable?.tile_url_template) {
+    if (!variable.tile_url_template.startsWith("/tiles/")) return null;
+    return (
+      runtimeConfig.public.apiBase.replace(/\/+$/, "") +
+      variable.tile_url_template
+    );
+  }
+  // API 1.0 deployments only publish the unversioned tile route.
+  return `${endpoints.tiles}/${datasetId}/${varId}/{timestep}/{z}/{x}/{y}`;
 }
 
 let importSequence = 0;
@@ -313,9 +353,10 @@ watch(
     raster.preloadStep(preloadStep);
   },
 );
-watch(legendOptions, (options) => raster.updateLegend(options));
-watch(legendVisible, (visible) => raster.setLegendVisible(visible));
-watch(cogBaseUrl, () => raster.reset(props.step));
+watch(tileTemplate, () => raster.reset(props.step));
+watch([legendOptions, legendVisible], ([options, visible]) =>
+  raster.updateLegend(visible ? options : null),
+);
 </script>
 
 <style scoped>
@@ -439,6 +480,25 @@ watch(cogBaseUrl, () => raster.reset(props.step));
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
   pointer-events: none;
   font-size: 11px;
+}
+
+:deep(.skope-colorbar ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:deep(.skope-colorbar li) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:deep(.skope-colorbar__swatch) {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  border: 1px solid rgba(0, 0, 0, 0.25);
 }
 
 :deep(.skope-colorbar__units) {

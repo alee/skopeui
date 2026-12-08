@@ -1,0 +1,509 @@
+{
+  "schema_version": "1.1.0",
+  "datasets": [
+    {
+      "id": "paleocar_v3",
+      "title": "PaleoCAR: SW USA Paleoclimate Reconstruction (V3)",
+      "description": "High spatial resolution (30 arc-second, ~800 m) tree-ring reconstructions of growing degree days and precipitation for the Southwestern United States, 103–2000 CE, made with the PaleoCAR method (Bocinsky and Kohler 2014).",
+      "version": "3",
+      "license": "CC-BY-4.0",
+      "profile": "TemporalCubeDataset",
+      "region_name": "Southwestern USA",
+      "bbox": [
+        -114.995833333457, 30.99583333406604, -101.995833334055,
+        42.9958333336016
+      ],
+      "resolution_label": "30 arc-second (~800 m)",
+      "time": {
+        "kind": "regular",
+        "precision": "year",
+        "count": 1898,
+        "origin": "0103",
+        "end": "2000",
+        "step": "P1Y",
+        "values": null
+      },
+      "providers": [
+        {
+          "name": "R. Kyle Bocinsky and Timothy A. Kohler",
+          "roles": ["producer", "licensor"],
+          "url": null
+        },
+        {
+          "name": "SKOPE project",
+          "roles": ["processor", "host"],
+          "url": null
+        }
+      ],
+      "citation": null,
+      "doi": null,
+      "publications": [
+        {
+          "citation": "Bocinsky, R. Kyle, and Timothy A. Kohler. 2014. A 2,000-year reconstruction of the rain-fed maize agricultural niche in the US Southwest. Nature Communications 5:5618.",
+          "doi": "10.1038/ncomms6618"
+        },
+        {
+          "citation": "Bocinsky, R. Kyle, Johnathan Rush, Keith W. Kintigh, and Timothy A. Kohler. 2016. Exploration and exploitation in the macrohistory of the pre-Hispanic Pueblo Southwest. Science Advances 2(4):e1501532.",
+          "doi": "10.1126/sciadv.1501532"
+        }
+      ],
+      "lineage": "In addition to reconstructions of calendar-year and growing-season precipitation, PaleoCAR v3 differs from v2 in two ways. It uses the detrended and indexed (standardized) series ('ARSTND') available from the ITRDB instead of the 'Standard' chronologies, which left four or fewer chronologies available for 1–102 CE and 418–589 CE. It selects models by minimizing the corrected Akaike information criterion in a stepwise fashion, instead of the predicted residual error sum of squares (PRESS) statistic. For each pixel and year, the model selects the tree-ring chronologies (within a 10-degree buffer of the Four Corners states, from the National Tree Ring Database) that best predict PRISM data for that location, and uses linear regression to estimate the paleoenvironmental variable for that date and location.",
+      "uncertainty": {
+        "summary": "There are two primary sources of uncertainty in PaleoCAR reconstructions. The first is that the PaleoCAR algorithm attempts to select the most relevant three ring chronologies for reconstructing a particular variable of interest at a particular time. This selection process, minimizing the corrected Akaike information criterion in a stepwise fashion, can lead to different sets of chronologies being selected for adjacent pixels in a gridded reconstruction. Discrepancies between selected chronologies can manifest as spatiotemporal \"artifacts\", or discontinuities (Bocinsky and Kohler 2014:8). These are amplified by the chained mean-variance matching technique (Bocinsky et al. 2016:10). Additional uncertainty is associated with the lack of fit in the regression models; fit decreases as fewer tree ring chronologies are available.",
+        "methodology_href": null
+      },
+      "links": [
+        {
+          "rel": "via",
+          "href": "https://www.ncei.noaa.gov/access/paleo-search/study/19783",
+          "title": "NOAA NCEI paleoclimatology study 19783"
+        }
+      ],
+      "order": 10,
+      "map_view": {
+        "center": {
+          "lon": -108.5,
+          "lat": 37.0
+        },
+        "zoom": 4.25
+      },
+      "default_variable": "ppt_annual",
+      "release_id": "paleocar_v3-r-2026.11.04",
+      "declaration_digest": "ebb5bb56d7b0b93b162e2d6f0e8bfc311f8023cafd5a8cd37f73309cdd0b6bd4",
+      "variables": [
+        {
+          "tile_url_template": "/tiles/6929c802df12e219a1440dbf7774b41f9e10f78e892d59021fc2453771338e96/{timestep}/{z}/{x}/{y}",
+          "id": "ppt_annual",
+          "title": "Annual (Jan–Dec) Precipitation",
+          "description": "Calendar-year (January–December) total precipitation, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "mm",
+          "category": "Precipitation",
+          "categories": null,
+          "labels": null,
+          "order": 10,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-precip",
+            "colors": [
+              "#6F4017",
+              "#886342",
+              "#A2866B",
+              "#BDA995",
+              "#D9CEC0",
+              "#F7F3EE",
+              "#C1D4D7",
+              "#95B3B9",
+              "#6A939E",
+              "#3F7484",
+              "#05566B",
+              "#044D69",
+              "#024568",
+              "#003B6A",
+              "#08316B",
+              "#152569"
+            ],
+            "range": [0.0, 900.0],
+            "ticks": [0.0, 150.0, 300.0, 450.0, 600.0, 750.0, 900.0],
+            "note": "Break at 300 mm, the water-year maize threshold of Bocinsky and Kohler (2014) applied to the calendar year; the range ends at three times the break."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/00f7cb0312a6815031fabee7ea76d2958803b653c8a9aabf1c2f29ed63ac39ed/{timestep}/{z}/{x}/{y}",
+          "id": "ppt_may_sept",
+          "title": "Summer (May–Sept) Precipitation",
+          "description": "Summer (May–September) total precipitation, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "mm",
+          "category": "Precipitation",
+          "categories": null,
+          "labels": null,
+          "order": 12,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-precip",
+            "colors": [
+              "#6F4017",
+              "#886342",
+              "#A2866B",
+              "#BDA995",
+              "#D9CEC0",
+              "#F7F3EE",
+              "#C1D4D7",
+              "#95B3B9",
+              "#6A939E",
+              "#3F7484",
+              "#05566B",
+              "#044D69",
+              "#024568",
+              "#003B6A",
+              "#08316B",
+              "#152569"
+            ],
+            "range": [0.0, 450.0],
+            "ticks": [0.0, 75.0, 150.0, 225.0, 300.0, 375.0, 450.0],
+            "note": "Break at about 150 mm, a rough summer share of the 300 mm water-year threshold of Bocinsky and Kohler (2014); no May–September threshold is published. The range ends at three times the break."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/cd095d5c72264bae4930302d342ddcc7cb390097094e31bdd1006cf0698aa81e/{timestep}/{z}/{x}/{y}",
+          "id": "ppt_water_year",
+          "title": "Water-year (Oct–Sept) Precipitation",
+          "description": "Water-year (the previous October through September) total precipitation, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "mm",
+          "category": "Precipitation",
+          "categories": null,
+          "labels": null,
+          "order": 14,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-precip",
+            "colors": [
+              "#6F4017",
+              "#886342",
+              "#A2866B",
+              "#BDA995",
+              "#D9CEC0",
+              "#F7F3EE",
+              "#C1D4D7",
+              "#95B3B9",
+              "#6A939E",
+              "#3F7484",
+              "#05566B",
+              "#044D69",
+              "#024568",
+              "#003B6A",
+              "#08316B",
+              "#152569"
+            ],
+            "range": [0.0, 900.0],
+            "ticks": [0.0, 150.0, 300.0, 450.0, 600.0, 750.0, 900.0],
+            "note": "Break at 300 mm, the rain-fed maize threshold of Bocinsky and Kohler (2014); the range ends at three times the break."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/68bb573ebc1cdf6ff9706a398941c34247b6d9a83b043c09f8910ab33a2388a6/{timestep}/{z}/{x}/{y}",
+          "id": "gdd_cotton_annual",
+          "title": "Annual (Jan–Dec) Cotton Growing Degree Days",
+          "description": "Calendar-year (January–December) growing degree days for cotton, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "°C GDD",
+          "category": "Growing Degree Days",
+          "categories": null,
+          "labels": null,
+          "order": 20,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-gdd",
+            "colors": [
+              "#1B3478",
+              "#3B5B90",
+              "#6281A9",
+              "#8DA7C3",
+              "#BCCEDD",
+              "#EFF4F8",
+              "#E3C8BE",
+              "#CD9E8F",
+              "#B67464",
+              "#9F4A3B",
+              "#861210",
+              "#7E092A",
+              "#73073B",
+              "#670948",
+              "#590C52",
+              "#4A0F59"
+            ],
+            "range": [0.0, 3600.0],
+            "ticks": [0.0, 600.0, 1200.0, 1800.0, 2400.0, 3000.0, 3600.0],
+            "note": "Break at about 1200 °C GDD, the low end of the 2200–2600 °F DD60 (base 60 °F) that extension guides give cotton from planting to maturity; the range ends at three times the break. Assumes a 15.6 °C base, unconfirmed. A growing-season threshold, used unchanged for this window: where the crop is marginal, months outside May–September add little heat."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/8b6b0b51b86076d13fc24efdead6d4bf79a50ef22b3b1d555fa9926a109a9268/{timestep}/{z}/{x}/{y}",
+          "id": "gdd_cotton_may_sept",
+          "title": "Summer (May–Sept) Cotton Growing Degree Days",
+          "description": "Summer (May–September) growing degree days for cotton, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "°C GDD",
+          "category": "Growing Degree Days",
+          "categories": null,
+          "labels": null,
+          "order": 22,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-gdd",
+            "colors": [
+              "#1B3478",
+              "#3B5B90",
+              "#6281A9",
+              "#8DA7C3",
+              "#BCCEDD",
+              "#EFF4F8",
+              "#E3C8BE",
+              "#CD9E8F",
+              "#B67464",
+              "#9F4A3B",
+              "#861210",
+              "#7E092A",
+              "#73073B",
+              "#670948",
+              "#590C52",
+              "#4A0F59"
+            ],
+            "range": [0.0, 3600.0],
+            "ticks": [0.0, 600.0, 1200.0, 1800.0, 2400.0, 3000.0, 3600.0],
+            "note": "Break at about 1200 °C GDD, the low end of the 2200–2600 °F DD60 (base 60 °F) that extension guides give cotton from planting to maturity; the range ends at three times the break. Assumes a 15.6 °C base, unconfirmed."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/ce746c800d23e13713db5fa42a12a00c43fc890a34ea73dcc4f16c1e239e49e3/{timestep}/{z}/{x}/{y}",
+          "id": "gdd_cotton_water_year",
+          "title": "Water-year (Oct–Sept) Cotton Growing Degree Days",
+          "description": "Water-year (the previous October through September) growing degree days for cotton, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "°C GDD",
+          "category": "Growing Degree Days",
+          "categories": null,
+          "labels": null,
+          "order": 24,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-gdd",
+            "colors": [
+              "#1B3478",
+              "#3B5B90",
+              "#6281A9",
+              "#8DA7C3",
+              "#BCCEDD",
+              "#EFF4F8",
+              "#E3C8BE",
+              "#CD9E8F",
+              "#B67464",
+              "#9F4A3B",
+              "#861210",
+              "#7E092A",
+              "#73073B",
+              "#670948",
+              "#590C52",
+              "#4A0F59"
+            ],
+            "range": [0.0, 3600.0],
+            "ticks": [0.0, 600.0, 1200.0, 1800.0, 2400.0, 3000.0, 3600.0],
+            "note": "Break at about 1200 °C GDD, the low end of the 2200–2600 °F DD60 (base 60 °F) that extension guides give cotton from planting to maturity; the range ends at three times the break. Assumes a 15.6 °C base, unconfirmed. A growing-season threshold, used unchanged for this window: where the crop is marginal, months outside May–September add little heat."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/50a62109e263d3942046413a2432a4e311df613192c948597105ebde33eec720/{timestep}/{z}/{x}/{y}",
+          "id": "gdd_maize_annual",
+          "title": "Annual (Jan–Dec) Maize Growing Degree Days",
+          "description": "Calendar-year (January–December) growing degree days for maize, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "°C GDD",
+          "category": "Growing Degree Days",
+          "categories": null,
+          "labels": null,
+          "order": 30,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-gdd",
+            "colors": [
+              "#1B3478",
+              "#3B5B90",
+              "#6281A9",
+              "#8DA7C3",
+              "#BCCEDD",
+              "#EFF4F8",
+              "#E3C8BE",
+              "#CD9E8F",
+              "#B67464",
+              "#9F4A3B",
+              "#861210",
+              "#7E092A",
+              "#73073B",
+              "#670948",
+              "#590C52",
+              "#4A0F59"
+            ],
+            "range": [0.0, 3000.0],
+            "ticks": [0.0, 500.0, 1000.0, 1500.0, 2000.0, 2500.0, 3000.0],
+            "note": "Break at 1000 °C GDD, the maize farming threshold of Bocinsky and Kohler (2014) (1800 °F GDD); the range ends at three times the break. A growing-season threshold, used unchanged for this window: where the crop is marginal, months outside May–September add little heat."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/25d833f2f5e12f2156bb7feec73520dddc4c2194d818631c77583d35f3e5d972/{timestep}/{z}/{x}/{y}",
+          "id": "gdd_maize_may_sept",
+          "title": "Summer (May–Sept) Maize Growing Degree Days",
+          "description": "Summer (May–September) growing degree days for maize, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "°C GDD",
+          "category": "Growing Degree Days",
+          "categories": null,
+          "labels": null,
+          "order": 32,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-gdd",
+            "colors": [
+              "#1B3478",
+              "#3B5B90",
+              "#6281A9",
+              "#8DA7C3",
+              "#BCCEDD",
+              "#EFF4F8",
+              "#E3C8BE",
+              "#CD9E8F",
+              "#B67464",
+              "#9F4A3B",
+              "#861210",
+              "#7E092A",
+              "#73073B",
+              "#670948",
+              "#590C52",
+              "#4A0F59"
+            ],
+            "range": [0.0, 3000.0],
+            "ticks": [0.0, 500.0, 1000.0, 1500.0, 2000.0, 2500.0, 3000.0],
+            "note": "Break at 1000 °C GDD, the maize farming threshold of Bocinsky and Kohler (2014) (1800 °F GDD); the range ends at three times the break."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/6466a5f13ef52303c184d881c10c6bba744cea517192c260898ecd61988e5913/{timestep}/{z}/{x}/{y}",
+          "id": "gdd_maize_water_year",
+          "title": "Water-year (Oct–Sept) Maize Growing Degree Days",
+          "description": "Water-year (the previous October through September) growing degree days for maize, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "°C GDD",
+          "category": "Growing Degree Days",
+          "categories": null,
+          "labels": null,
+          "order": 34,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-gdd",
+            "colors": [
+              "#1B3478",
+              "#3B5B90",
+              "#6281A9",
+              "#8DA7C3",
+              "#BCCEDD",
+              "#EFF4F8",
+              "#E3C8BE",
+              "#CD9E8F",
+              "#B67464",
+              "#9F4A3B",
+              "#861210",
+              "#7E092A",
+              "#73073B",
+              "#670948",
+              "#590C52",
+              "#4A0F59"
+            ],
+            "range": [0.0, 3000.0],
+            "ticks": [0.0, 500.0, 1000.0, 1500.0, 2000.0, 2500.0, 3000.0],
+            "note": "Break at 1000 °C GDD, the maize farming threshold of Bocinsky and Kohler (2014) (1800 °F GDD); the range ends at three times the break. A growing-season threshold, used unchanged for this window: where the crop is marginal, months outside May–September add little heat."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/36797df1a6a19e99b1b55df3ce854fdf54a17cc27c33e2a932a9103820c0f8c4/{timestep}/{z}/{x}/{y}",
+          "id": "gdd_wheat_annual",
+          "title": "Annual (Jan–Dec) Wheat Growing Degree Days",
+          "description": "Calendar-year (January–December) growing degree days for wheat, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "°C GDD",
+          "category": "Growing Degree Days",
+          "categories": null,
+          "labels": null,
+          "order": 40,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-gdd",
+            "colors": [
+              "#1B3478",
+              "#3B5B90",
+              "#6281A9",
+              "#8DA7C3",
+              "#BCCEDD",
+              "#EFF4F8",
+              "#E3C8BE",
+              "#CD9E8F",
+              "#B67464",
+              "#9F4A3B",
+              "#861210",
+              "#7E092A",
+              "#73073B",
+              "#670948",
+              "#590C52",
+              "#4A0F59"
+            ],
+            "range": [0.0, 5700.0],
+            "ticks": [0.0, 950.0, 1900.0, 2850.0, 3800.0, 4750.0, 5700.0],
+            "note": "Break at 1900 °C GDD, the minimum for wheat (base 0 °C; spring 1869, winter 1907) in Guedes and Bocinsky (2018); the range ends at three times the break. Assumes a 0 °C base, unconfirmed."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/89a34558ba43594bd91aa928acad12a1e7e8d522a93cdfeeaba5b2942fd46e31/{timestep}/{z}/{x}/{y}",
+          "id": "gdd_wheat_may_sept",
+          "title": "Summer (May–Sept) Wheat Growing Degree Days",
+          "description": "Summer (May–September) growing degree days for wheat, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "°C GDD",
+          "category": "Growing Degree Days",
+          "categories": null,
+          "labels": null,
+          "order": 42,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-gdd",
+            "colors": [
+              "#1B3478",
+              "#3B5B90",
+              "#6281A9",
+              "#8DA7C3",
+              "#BCCEDD",
+              "#EFF4F8",
+              "#E3C8BE",
+              "#CD9E8F",
+              "#B67464",
+              "#9F4A3B",
+              "#861210",
+              "#7E092A",
+              "#73073B",
+              "#670948",
+              "#590C52",
+              "#4A0F59"
+            ],
+            "range": [0.0, 5700.0],
+            "ticks": [0.0, 950.0, 1900.0, 2850.0, 3800.0, 4750.0, 5700.0],
+            "note": "Break at 1900 °C GDD, the minimum for wheat (base 0 °C; spring 1869, winter 1907) in Guedes and Bocinsky (2018); the range ends at three times the break. Assumes a 0 °C base, unconfirmed."
+          }
+        },
+        {
+          "tile_url_template": "/tiles/22d1040ca974ef8936b52f100a3a28016f0eb1b79f372c7849d2df105b87a306/{timestep}/{z}/{x}/{y}",
+          "id": "gdd_wheat_water_year",
+          "title": "Water-year (Oct–Sept) Wheat Growing Degree Days",
+          "description": "Water-year (the previous October through September) growing degree days for wheat, reconstructed by PaleoCAR (the prediction_scaled product).",
+          "unit": "°C GDD",
+          "category": "Growing Degree Days",
+          "categories": null,
+          "labels": null,
+          "order": 44,
+          "display": {
+            "type": "continuous",
+            "palette": "skope-gdd",
+            "colors": [
+              "#1B3478",
+              "#3B5B90",
+              "#6281A9",
+              "#8DA7C3",
+              "#BCCEDD",
+              "#EFF4F8",
+              "#E3C8BE",
+              "#CD9E8F",
+              "#B67464",
+              "#9F4A3B",
+              "#861210",
+              "#7E092A",
+              "#73073B",
+              "#670948",
+              "#590C52",
+              "#4A0F59"
+            ],
+            "range": [0.0, 5700.0],
+            "ticks": [0.0, 950.0, 1900.0, 2850.0, 3800.0, 4750.0, 5700.0],
+            "note": "Break at 1900 °C GDD, the minimum for wheat (base 0 °C; spring 1869, winter 1907) in Guedes and Bocinsky (2018); the range ends at three times the break. Assumes a 0 °C base, unconfirmed."
+          }
+        }
+      ]
+    }
+  ]
+}

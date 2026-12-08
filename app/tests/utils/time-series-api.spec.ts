@@ -1,3 +1,4 @@
+import { provenanceFixture } from "@/tests/fixtures/page-fixtures";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTimeSeriesApi } from "@/utils/timeSeriesApi";
 import type { TimeseriesRequest } from "@/types/timeseries";
@@ -18,7 +19,9 @@ it("retries a lost acceptance response with the identical key and payload", asyn
   const fetch = vi
     .fn()
     .mockRejectedValueOnce(new TypeError("lost response"))
-    .mockResolvedValueOnce(reply({ job_id: "original-job" }, 202));
+    .mockResolvedValueOnce(
+      reply({ job_id: "original-job", ...provenanceFixture }, 202),
+    );
   vi.stubGlobal("fetch", fetch);
   const pending = api.submitTimeSeriesRequest(request, {
     key: "one-attempt",
@@ -26,13 +29,26 @@ it("retries a lost acceptance response with the identical key and payload", asyn
     declarationDigest: "digest",
   });
   await vi.advanceTimersByTimeAsync(5000);
-  await expect(pending).resolves.toBe("original-job");
+  await expect(pending).resolves.toEqual({
+    job_id: "original-job",
+    provenance: provenanceFixture,
+  });
   expect(fetch).toHaveBeenCalledTimes(2);
   for (const [, options] of fetch.mock.calls) {
     expect(options.headers.get("Idempotency-Key")).toBe("one-attempt");
     expect(options.headers.get("X-Skope-Release-Id")).toBe("release");
     expect(options.body).toBe(JSON.stringify(request));
   }
+});
+
+it("requires source identity on a new acceptance", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(reply({ job_id: "job" }, 202)),
+  );
+  await expect(
+    api.submitTimeSeriesRequest(request, { key: "missing-source" }),
+  ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 });
 
 it("bounds repeated stalled submission connections to sixty seconds", async () => {

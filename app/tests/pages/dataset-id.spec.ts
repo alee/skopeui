@@ -104,6 +104,30 @@ describe("route /dataset/:id", () => {
     resetNuxtTestGlobals();
   });
 
+  it("explains the annual-axis limitation when opening a monthly dataset", async () => {
+    datasetStore.metadata = {
+      ...datasetStore.metadata,
+      time: {
+        kind: "regular",
+        precision: "month",
+        origin: "0001-01",
+        end: "0001-03",
+        count: 3,
+        step: "P1M",
+        values: null,
+      },
+    };
+    const wrapper = await mountWithSuspense(DatasetIdPage, {
+      global: { stubs: layoutStubs },
+    });
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      "annual datasets only",
+    );
+    expect(wrapper.find('[data-test="map"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("imports a posted feature after metadata loads without prompting to clear it", async () => {
     const feature = {
       type: "Feature",

@@ -1,30 +1,29 @@
 # Frontend API contracts
 
-`metadata-1.0.0.schema.json` is the existing versioned metadata contract.
+`metadata-1.1.0.schema.json` is the existing versioned metadata contract.
 `timeseries.schema.json` contains request, result, acceptance, status, and error
 models exported from the backend OpenAPI document, including referenced geometry,
-transform, and smoothing definitions. `x-skope-generated-from` identifies that
-input as `openskope/skope-api OpenAPI components`. It is descriptive provenance;
-it does not identify a contract version or perform runtime compatibility checks.
-The generator sets it automatically, without branch names or commit references.
+transform, and smoothing definitions. `skope-api.revision` pins the full commit
+of `openskope/skope-api`. The generated schema and TypeScript identify that
+commit in their provenance.
 
-To update time-series contracts, obtain `/openapi.json` from the matching backend
-checkout or deployment, then run inside the frontend Docker service:
+From the UI repository, use a local API checkout containing the pinned commit:
 
 ```sh
-npm run types:timeseries -- /path/to/openapi.json
+make update-api-contract
+make check-api-contract
 ```
 
-To regenerate TypeScript from the committed schema snapshot:
+Both targets default to `../skope-api`. Set `SKOPE_API_CHECKOUT=/path/to/skope-api`
+to use another checkout. They build the API image from a Git archive of the pin,
+export FastAPI's OpenAPI document, and generate the UI contract in Docker.
+To upgrade the contract, change the pin first and review the regenerated diff.
 
-```sh
-npm run types:timeseries
-```
-
-The generator converts JSON Schema tuples and preserves OpenAPI discriminator
-tag requirements in TypeScript unions. `make test` checks that generated files
-match their committed snapshots and runs full Nuxt type checking.
-These checks do not compare against a running backend.
+CI fetches the pinned commit and compares both generated files with the checkout.
+The API request model and the UI's runtime request parser read the same acceptance
+cases from `tests/fixtures/geometry-contract.json`. The separate saved-analysis
+tests cover the UI's single-study-feature import rule. `make test` runs the UI
+tests and type checks using the local contract snapshot.
 
 Response types describe the wire contract. Request validation and response checks
 in the API client remain responsible for runtime validation.

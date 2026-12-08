@@ -10,7 +10,22 @@ import { useMessagesStore } from "@/stores/messages";
 import { useTimeSeriesRequest } from "@/composables/useTimeSeriesRequest";
 import metadataFixture from "@/tests/fixtures/metadata-1.0.0.json";
 import { extractionIdentity } from "@/utils/extractionIdentity";
-import { timeSeriesResponseFixture as RESULT } from "@/tests/fixtures/page-fixtures";
+import {
+  provenanceFixture,
+  timeSeriesResponseFixture,
+} from "@/tests/fixtures/page-fixtures";
+
+const RESULT = {
+  ...timeSeriesResponseFixture,
+  variable_id: "ppt",
+  series: [
+    {
+      ...timeSeriesResponseFixture.series[0]!,
+      time_range: { gte: "0103", lte: "2000" },
+      timesteps: ["0103", "1050", "2000"],
+    },
+  ],
+};
 
 const area = {
   type: "Point" as const,
@@ -66,6 +81,23 @@ afterEach(() => {
 });
 
 describe("extraction sharing", () => {
+  it("retains the accepted source for both the base result and analysis of a cached job", async () => {
+    const { provenance, ...wireResult } = RESULT;
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(respond({ job_id: "accepted", ...provenance }))
+      .mockResolvedValueOnce(respond({ status: "SUCCESS", result: wireResult }))
+      .mockResolvedValueOnce(
+        respond({ ...wireResult, zonal_statistic: "median" }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    await consumer("visualize").run(request);
+    expect(useDatasetStore().timeSeries.provenance).toEqual(provenance);
+    await consumer("analyze").run({ ...request, zonal_statistic: "median" });
+    expect(useAnalysisStore().response.provenance).toEqual(provenance);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it("shares submission and polling even before the job ID arrives", async () => {
     const submitted = deferred<Response>();
     const fetch = vi
@@ -76,9 +108,35 @@ describe("extraction sharing", () => {
     const first = useExtractionStore().resolveTimeSeries(request);
     const second = useExtractionStore().resolveTimeSeries({ ...request });
     expect(fetch).toHaveBeenCalledTimes(1);
-    submitted.resolve(respond({ job_id: "job" }));
+    submitted.resolve(respond({ job_id: "job", ...provenanceFixture }));
     expect(await first).toEqual(RESULT);
     expect(await second).toEqual(RESULT);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("reuses a single-year result for equivalent mixed-precision bounds", async () => {
+    const result = {
+      ...RESULT,
+      series: [
+        {
+          ...RESULT.series[0]!,
+          time_range: { gte: "0103", lte: "0103" },
+          timesteps: ["0103"],
+          values: [1],
+        },
+      ],
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(respond({ job_id: "job", ...provenanceFixture }))
+      .mockResolvedValueOnce(respond({ status: "SUCCESS", result }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      useExtractionStore().resolveTimeSeries({
+        ...request,
+        time_range: { gte: "0103-01-01", lte: "0103" },
+      }),
+    ).resolves.toEqual(result);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -92,7 +150,7 @@ describe("extraction sharing", () => {
     const analyzed = { ...RESULT, area: 99 };
     const fetch = vi
       .fn()
-      .mockResolvedValueOnce(respond({ job_id: "job" }))
+      .mockResolvedValueOnce(respond({ job_id: "job", ...provenanceFixture }))
       .mockReturnValueOnce(completed.promise)
       .mockResolvedValueOnce(respond(analyzed));
     vi.stubGlobal("fetch", fetch);
@@ -110,17 +168,138 @@ describe("extraction sharing", () => {
     });
   });
 
+  it("keeps the accepted job when a reference interval is corrected after a 422", async () => {
+    const invalid = {
+      ...request,
+      max_processing_time: 8000,
+      zonal_statistic: "median" as const,
+      transform: {
+        type: "ZScoreFixedInterval" as const,
+        time_range: { gte: "0103", lte: "0103" },
+      },
+      time_range: { gte: "1500", lte: "1600" },
+      requested_series_options: [
+        {
+          name: "Smoothed",
+          smoother: {
+            type: "MovingAverageSmoother",
+            method: "trailing",
+            width: 3,
+          },
+        },
+      ],
+    } satisfies TimeseriesRequest;
+    const corrected = {
+      ...invalid,
+      transform: {
+        ...invalid.transform,
+        time_range: { gte: "0103", lte: "0105" },
+      },
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        respond({ job_id: "accepted", ...provenanceFixture }),
+      )
+      .mockResolvedValueOnce(respond({ status: "SUCCESS", result: RESULT }))
+      .mockResolvedValueOnce(
+        respond({ detail: "Reference needs two values." }, 422),
+      )
+      .mockResolvedValueOnce(
+        respond({ ...RESULT, transform: corrected.transform }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const store = useExtractionStore();
+    await expect(store.resolveTimeSeries(invalid)).rejects.toMatchObject({
+      response: { status: 422 },
+    });
+    expect(Object.values(store.acceptedJobs).map((job) => job.job_id)).toEqual([
+      "accepted",
+    ]);
+    await expect(store.resolveTimeSeries(corrected)).resolves.toMatchObject({
+      transform: corrected.transform,
+    });
+    expect(
+      fetch.mock.calls.map(([url]) => url.split("/timeseries/")[1]),
+    ).toEqual(["extract", "status/accepted", "analyze", "analyze"]);
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+      ...request,
+      time_range: null,
+      max_processing_time: 8000,
+    });
+    for (const [index, selection] of [invalid, corrected].entries()) {
+      expect(JSON.parse(fetch.mock.calls[index + 2]![1].body)).toEqual({
+        extraction_id: "accepted",
+        transform: selection.transform,
+        zonal_statistic: selection.zonal_statistic,
+        time_range: selection.time_range,
+        requested_series_options: selection.requested_series_options,
+      });
+    }
+  });
+
+  it("retires a polling job when the source changes and binds the next attempt to the new release", async () => {
+    const polling = deferred<Response>();
+    const replacement = {
+      release_id: "r2",
+      declaration_digest: "2".repeat(64),
+    };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(respond({ job_id: "old", ...provenanceFixture }))
+      .mockReturnValueOnce(polling.promise)
+      .mockResolvedValueOnce(respond({ job_id: "new", ...replacement }))
+      .mockResolvedValueOnce(respond({ status: "SUCCESS", result: RESULT }));
+    vi.stubGlobal("fetch", fetch);
+    const store = useExtractionStore();
+    const pending = store.resolveTimeSeries(request);
+    const retired = expect(pending).rejects.toMatchObject({
+      code: "SUPERSEDED",
+    });
+    await flushPromises();
+    const dataset = useDatasetStore();
+    dataset.setMetadata({
+      ...dataset.metadata!,
+      ...replacement,
+    });
+    await retired;
+    expect(fetch.mock.calls[1]![1].signal.aborted).toBe(true);
+    polling.resolve(respond({ status: "SUCCESS", result: RESULT }));
+    await expect(store.resolveTimeSeries(request)).resolves.toEqual({
+      ...RESULT,
+      provenance: replacement,
+    });
+    const headers = fetch.mock.calls[2]![1].headers;
+    expect(headers.get("X-Skope-Release-Id")).toBe("r2");
+    expect(headers.get("X-Skope-Declaration-Digest")).toBe(
+      replacement.declaration_digest,
+    );
+    expect(headers.get("Idempotency-Key")).not.toBe(
+      fetch.mock.calls[0]![1].headers.get("Idempotency-Key"),
+    );
+    expect(Object.values(store.acceptedJobs).map((job) => job.job_id)).toEqual([
+      "new",
+    ]);
+  });
+
   it.each([404, 410])(
     "resubmits when analysis returns %i after a shared extraction completes",
     async (status) => {
       const completed = deferred<Response>();
       const fetch = vi
         .fn()
-        .mockResolvedValueOnce(respond({ job_id: "old-job" }))
+        .mockResolvedValueOnce(
+          respond({ job_id: "old-job", ...provenanceFixture }),
+        )
         .mockReturnValueOnce(completed.promise)
         .mockResolvedValueOnce(respond({ detail: "stale" }, status))
-        .mockResolvedValueOnce(respond({ job_id: "new-job" }))
-        .mockResolvedValueOnce(respond({ status: "SUCCESS", result: RESULT }));
+        .mockResolvedValueOnce(
+          respond({ job_id: "new-job", ...provenanceFixture }),
+        )
+        .mockResolvedValueOnce(respond({ status: "SUCCESS", result: RESULT }))
+        .mockResolvedValueOnce(
+          respond({ ...RESULT, zonal_statistic: "median" }),
+        );
       vi.stubGlobal("fetch", fetch);
       const first = useExtractionStore().resolveTimeSeries(request);
       await flushPromises();
@@ -129,18 +308,26 @@ describe("extraction sharing", () => {
         zonal_statistic: "median",
       });
       completed.resolve(respond({ status: "SUCCESS", result: RESULT }));
-      await Promise.all([first, second]);
+      expect(await first).toEqual(RESULT);
+      expect((await second).zonal_statistic).toBe("median");
+      expect(JSON.parse(fetch.mock.calls.at(-1)![1].body).extraction_id).toBe(
+        "new-job",
+      );
       expect(
         fetch.mock.calls.filter(([url]) => url.endsWith("/extract")),
       ).toHaveLength(2);
-      expect(Object.values(useExtractionStore().jobIds)).toEqual(["new-job"]);
+      expect(
+        Object.values(useExtractionStore().acceptedJobs).map(
+          (job) => job.job_id,
+        ),
+      ).toEqual(["new-job"]);
     },
   );
 
   it("reuses a job for equivalent geometry wrappers and property order", async () => {
     const fetch = vi
       .fn()
-      .mockResolvedValueOnce(respond({ job_id: "job" }))
+      .mockResolvedValueOnce(respond({ job_id: "job", ...provenanceFixture }))
       .mockResolvedValueOnce(respond({ status: "SUCCESS", result: RESULT }))
       .mockResolvedValueOnce(respond(RESULT));
     vi.stubGlobal("fetch", fetch);
@@ -166,7 +353,7 @@ describe("extraction sharing", () => {
     async (field) => {
       const fetch = vi.fn(async (url: string) =>
         url.endsWith("/extract")
-          ? respond({ job_id: "job" })
+          ? respond({ job_id: "job", ...provenanceFixture })
           : respond({ status: "SUCCESS", result: RESULT }),
       );
       vi.stubGlobal("fetch", fetch);
@@ -198,9 +385,9 @@ describe("extraction sharing", () => {
     const store = useExtractionStore();
     const pending = store.resolveTimeSeries(request);
     store.clear();
-    submitted.resolve(respond({ job_id: "old-job" }));
+    submitted.resolve(respond({ job_id: "old-job", ...provenanceFixture }));
     await expect(pending).rejects.toThrow("superseded");
-    expect(store.jobIds).toEqual({});
+    expect(store.acceptedJobs).toEqual({});
   });
 
   it("stops capacity retries when the study area is retired", async () => {
@@ -218,8 +405,9 @@ describe("extraction sharing", () => {
 
   it("shares polling while recovering concurrent requests for a running job", async () => {
     const store = useExtractionStore();
-    store.jobIds[extractionIdentity(request, useDatasetStore().metadata)] =
-      "job";
+    store.acceptedJobs[
+      extractionIdentity(request, useDatasetStore().metadata)
+    ] = { job_id: "job", provenance: provenanceFixture };
     const completed = deferred<Response>();
     const fetch = vi.fn(async (url: string) => {
       if (url.includes("/status/")) return completed.promise;
@@ -252,13 +440,15 @@ describe("extraction sharing", () => {
     vi.stubGlobal("fetch", fetch);
     const data = JSON.parse(JSON.stringify(request));
     const pending = useExtractionStore().resolveTimeSeries(data);
+    data.selected_area.coordinates[0] = 0;
     data.time_range.gte = "1900";
-    submitted.resolve(respond({ job_id: "job" }));
+    submitted.resolve(respond({ job_id: "job", ...provenanceFixture }));
     await pending;
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(fetch.mock.calls[0]![1]!.body).time_range.gte).toBe(
-      "0103",
-    );
+    expect(JSON.parse(fetch.mock.calls[0]![1]!.body)).toMatchObject({
+      selected_area: area,
+      time_range: null,
+    });
   });
 });
 
@@ -269,8 +459,9 @@ describe("response ownership", () => {
       const old = deferred<Response>();
       const latest = { ...RESULT, n_cells: 9, area: 99 };
       const store = useExtractionStore();
-      store.jobIds[extractionIdentity(request, useDatasetStore().metadata)] =
-        "job";
+      store.acceptedJobs[
+        extractionIdentity(request, useDatasetStore().metadata)
+      ] = { job_id: "job", provenance: provenanceFixture };
       const fetch = vi
         .fn()
         .mockReturnValueOnce(old.promise)
@@ -289,8 +480,9 @@ describe("response ownership", () => {
   it("ignores a response when its selected range has already changed", async () => {
     const old = deferred<Response>();
     const store = useExtractionStore();
-    store.jobIds[extractionIdentity(request, useDatasetStore().metadata)] =
-      "job";
+    store.acceptedJobs[
+      extractionIdentity(request, useDatasetStore().metadata)
+    ] = { job_id: "job", provenance: provenanceFixture };
     vi.stubGlobal("fetch", vi.fn().mockReturnValueOnce(old.promise));
     const pending = consumer("visualize").run(request);
     useDatasetStore().setTemporalRange([1700, 1800]);
@@ -304,8 +496,9 @@ describe("response ownership", () => {
     async (status) => {
       const old = deferred<Response>();
       const store = useExtractionStore();
-      store.jobIds[extractionIdentity(request, useDatasetStore().metadata)] =
-        "job";
+      store.acceptedJobs[
+        extractionIdentity(request, useDatasetStore().metadata)
+      ] = { job_id: "job", provenance: provenanceFixture };
       vi.stubGlobal("fetch", vi.fn().mockReturnValueOnce(old.promise));
       const page = consumer("visualize");
       const pending = page.run(request);
@@ -328,8 +521,9 @@ describe("response ownership", () => {
     async (mode) => {
       const old = deferred<Response>();
       const store = useExtractionStore();
-      store.jobIds[extractionIdentity(request, useDatasetStore().metadata)] =
-        "job";
+      store.acceptedJobs[
+        extractionIdentity(request, useDatasetStore().metadata)
+      ] = { job_id: "job", provenance: provenanceFixture };
       vi.stubGlobal("fetch", vi.fn().mockReturnValueOnce(old.promise));
       const page = consumer(mode);
       const pending = page.run(request);
@@ -347,7 +541,7 @@ describe("response ownership", () => {
     const completed = deferred<Response>();
     const fetch = vi
       .fn()
-      .mockResolvedValueOnce(respond({ job_id: "job" }))
+      .mockResolvedValueOnce(respond({ job_id: "job", ...provenanceFixture }))
       .mockReturnValueOnce(completed.promise);
     vi.stubGlobal("fetch", fetch);
     const visualize = consumer("visualize");
@@ -390,11 +584,22 @@ it("retains an uncertain submission key and its original payload across a later 
   await outcome;
   const originalKey = fetch.mock.calls[0]?.[1].headers.get("Idempotency-Key");
   const originalPayload = fetch.mock.calls[0]?.[1].body;
+  const releaseHeaders = (headers: Headers) => [
+    headers.get("X-Skope-Release-Id"),
+    headers.get("X-Skope-Declaration-Digest"),
+  ];
+  for (const [, init] of fetch.mock.calls) {
+    expect(init.headers.get("Idempotency-Key")).toBe(originalKey);
+    expect(releaseHeaders(init.headers)).toEqual(["r1", "d1"]);
+    expect(init.body).toBe(originalPayload);
+  }
   const attemptCount = fetch.mock.calls.length;
   const changed = { ...request, zonal_statistic: "median" as const };
   fetch
     .mockReset()
-    .mockResolvedValueOnce(respond({ job_id: "recovered" }))
+    .mockResolvedValueOnce(
+      respond({ job_id: "recovered", ...provenanceFixture }),
+    )
     .mockResolvedValueOnce(respond({ status: "SUCCESS", result: RESULT }))
     .mockResolvedValueOnce(respond({ ...RESULT, zonal_statistic: "median" }));
   await expect(store.resolveTimeSeries(changed)).resolves.toMatchObject({
@@ -404,6 +609,10 @@ it("retains an uncertain submission key and its original payload across a later 
   expect(fetch.mock.calls[0]?.[1].headers.get("Idempotency-Key")).toBe(
     originalKey,
   );
+  expect(releaseHeaders(fetch.mock.calls[0]?.[1].headers)).toEqual([
+    "r1",
+    "d1",
+  ]);
   expect(fetch.mock.calls[0]?.[1].body).toBe(originalPayload);
   expect(JSON.parse(fetch.mock.calls[2]?.[1].body).zonal_statistic).toBe(
     "median",
@@ -432,7 +641,10 @@ it("retains a successful extraction after an analysis connection timeout", async
   vi.useFakeTimers();
   const store = useExtractionStore();
   const key = extractionIdentity(request, useDatasetStore().metadata);
-  store.jobIds[key] = "successful-job";
+  store.acceptedJobs[key] = {
+    job_id: "successful-job",
+    provenance: provenanceFixture,
+  };
   const fetch = vi
     .fn()
     .mockImplementationOnce(() => new Promise<Response>(() => {}))
@@ -443,7 +655,7 @@ it("retains a successful extraction after an analysis connection timeout", async
   ).rejects.toMatchObject({ code: "HTTP_TIMEOUT" });
   await vi.advanceTimersByTimeAsync(30_000);
   await outcome;
-  expect(store.jobIds[key]).toBe("successful-job");
+  expect(store.acceptedJobs[key]?.job_id).toBe("successful-job");
   await store.resolveTimeSeries(request);
   expect(fetch.mock.calls.every(([url]) => url.endsWith("/analyze"))).toBe(
     true,
@@ -455,7 +667,9 @@ it.each(["PROCESSING_TIMEOUT", "WORKER_LOST"])(
   async (code) => {
     const fetch = vi
       .fn()
-      .mockResolvedValueOnce(respond({ job_id: "failed-job" }))
+      .mockResolvedValueOnce(
+        respond({ job_id: "failed-job", ...provenanceFixture }),
+      )
       .mockResolvedValueOnce(
         respond({
           status: code === "PROCESSING_TIMEOUT" ? "TIMED_OUT" : "FAILED",
@@ -470,7 +684,7 @@ it.each(["PROCESSING_TIMEOUT", "WORKER_LOST"])(
     expect(
       fetch.mock.calls.filter(([url]) => url.endsWith("/extract")),
     ).toHaveLength(1);
-    expect(useExtractionStore().jobIds).toEqual({});
+    expect(useExtractionStore().acceptedJobs).toEqual({});
   },
 );
 
@@ -479,7 +693,10 @@ it.each(["processing", "gateway"])(
   async (kind) => {
     const store = useExtractionStore();
     const key = extractionIdentity(request, useDatasetStore().metadata);
-    store.jobIds[key] = "existing";
+    store.acceptedJobs[key] = {
+      job_id: "existing",
+      provenance: provenanceFixture,
+    };
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>

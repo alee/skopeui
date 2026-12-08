@@ -161,6 +161,32 @@ describe("route /dataset/:id/analyze/:variable", () => {
     resetNuxtTestGlobals();
   });
 
+  it("explains the annual-axis limitation when opening a monthly dataset", async () => {
+    datasetStore.metadata = {
+      ...datasetStore.metadata,
+      time: {
+        kind: "regular",
+        precision: "month",
+        origin: "0001-01",
+        end: "0001-03",
+        count: 3,
+        step: "P1M",
+        values: null,
+      },
+    };
+    const wrapper = await mountWithSuspense(AnalyzePage, {
+      global: { stubs: layoutStubs },
+    });
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      "annual datasets only",
+    );
+    expect(wrapper.find('[data-test="analysis-form"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Download");
+    expect(extractionStore.resolveTimeSeries).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("[smoke] renders analysis form and timeseries plot", async () => {
     const wrapper = await mountWithSuspense(AnalyzePage, {
       global: { stubs: layoutStubs },
@@ -266,7 +292,14 @@ describe("route /dataset/:id/analyze/:variable", () => {
     expect(imageExport).toHaveBeenCalledTimes(1);
     datasetStore.geoJson = { type: "Point", coordinates: [0, 0] };
     analysisStore.requestData = { ...expectedRequest, dataset_id: "other" };
-    analysisStore.response = { ...result, summary_stats: [] };
+    analysisStore.response = {
+      ...result,
+      provenance: {
+        release_id: "newer-release",
+        declaration_digest: "b".repeat(64),
+      },
+      summary_stats: [],
+    };
     wrapper.unmount();
     finishImages({ png: "data:image/png", svg: "data:image/svg+xml" });
     await vi.waitFor(() => expect(saveAs).toHaveBeenCalledTimes(1));
@@ -281,7 +314,7 @@ describe("route /dataset/:id/analyze/:variable", () => {
     const zip = await JSZip.loadAsync(bytes);
     expect(
       JSON.parse(await zip.file("skope-request.json")!.async("string")),
-    ).toEqual(expectedRequest);
+    ).toEqual({ ...expectedRequest, provenance: result.provenance });
     expect(
       JSON.parse(await zip.file("study-area.geojson")!.async("string")),
     ).toEqual(expectedRequest.selected_area);

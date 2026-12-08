@@ -1,5 +1,5 @@
 import { hasStudyArea } from "@/utils/studyArea";
-import type { DraftTimeseriesRequest } from "@/types/api";
+import type { DraftTimeseriesRequest, ReleaseProvenance } from "@/types/api";
 import { defaultAnalysisOptions } from "@/types/api";
 import { defineStore } from "pinia";
 import { toISODate } from "@/utils/stats";
@@ -56,6 +56,7 @@ export function studyAreaKey(datasetId: string) {
 export const useDatasetStore = defineStore("dataset", {
   state: () => ({
     timeSeries: {
+      provenance: null as ReleaseProvenance | null,
       x: [] as number[],
       y: [] as Array<number | null>,
       options: { name: "Original" as string },
@@ -232,6 +233,7 @@ export const useDatasetStore = defineStore("dataset", {
     },
     setTimeSeries(payload: {
       timeSeries: {
+        provenance: ReleaseProvenance;
         x: number[];
         y: Array<number | null>;
         options?: { name?: string };
@@ -255,7 +257,12 @@ export const useDatasetStore = defineStore("dataset", {
       this.hasData = false;
       // Back to the initial state: no "success" left over from the old data.
       this.timeSeriesRequestStatus = { ...LOADING_STATUS };
-      this.timeSeries = { x: [], y: [], options: { name: "Original" } };
+      this.timeSeries = {
+        provenance: null,
+        x: [],
+        y: [],
+        options: { name: "Original" },
+      };
       this.setAreaSummary(0, 0);
     },
     // The points whose timestep falls in the selected range. Each x comes from

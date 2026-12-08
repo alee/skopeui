@@ -1,4 +1,5 @@
-import type { TimeseriesResponse } from "@/types/timeseries";
+import type { SourcedTimeseries } from "@/types/api";
+import metadata from "@/tests/fixtures/metadata-1.0.0.json";
 import { reactive } from "vue";
 import { defaultAnalysisOptions } from "@/types/api";
 import { vi } from "vitest";
@@ -7,9 +8,21 @@ export const datasetMetadataFixture = {
   id: "paleocar",
   title: "PaleoCAR",
   description: "Paleoclimate dataset",
+  time: {
+    kind: "regular",
+    precision: "year",
+    step: "P1Y",
+    count: 3,
+    origin: "0001",
+    end: "0003",
+    values: null,
+  },
 };
 
+const { release_id, declaration_digest } = metadata.datasets[0]!;
+export const provenanceFixture = { release_id, declaration_digest };
 export const timeSeriesResponseFixture = {
+  provenance: provenanceFixture,
   dataset_id: "paleocar",
   variable_id: "tasmax",
   zonal_statistic: "mean",
@@ -25,7 +38,7 @@ export const timeSeriesResponseFixture = {
       options: { name: "Original", smoother: { type: "NoSmoother" } },
     },
   ],
-} satisfies TimeseriesResponse;
+} satisfies SourcedTimeseries;
 
 export function createDatasetStore(overrides: Record<string, unknown> = {}) {
   const store = reactive({

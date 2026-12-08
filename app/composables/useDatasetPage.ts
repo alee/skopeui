@@ -2,7 +2,8 @@ import { computed, onScopeDispose, ref } from "vue";
 import { useDatasetMetadata } from "@/composables/useDatasetMetadata";
 import { useDatasetStore } from "@/stores/dataset";
 
-export type DatasetPageState = "loading" | "ready" | "error" | "not-found";
+export type DatasetPageState =
+  "loading" | "ready" | "error" | "not-found" | "unsupported";
 
 /** Page-owned load state; a missing selection is not an unfinished request. */
 export function useDatasetPage(datasetId: string, variableId?: string) {
@@ -17,10 +18,12 @@ export function useDatasetPage(datasetId: string, variableId?: string) {
 
   const state = computed<DatasetPageState>(() => {
     if (outcome.value !== "loaded") return outcome.value;
-    return dataset.metadata?.id === datasetId &&
-      (variableId == null || dataset.variable.id === variableId)
-      ? "ready"
-      : "not-found";
+    if (
+      dataset.metadata?.id !== datasetId ||
+      (variableId != null && dataset.variable.id !== variableId)
+    )
+      return "not-found";
+    return dataset.metadata.time.precision === "year" ? "ready" : "unsupported";
   });
 
   async function load() {

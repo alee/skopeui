@@ -41,6 +41,7 @@ export function useTimeSeriesRequest(mode: "visualize" | "analyze") {
         if (!original) throw new Error("The API returned no time series.");
         dataset.setTimeSeries({
           timeSeries: {
+            provenance: response.provenance,
             x: original.timesteps.map(yearOfTimestep),
             y: original.values,
             options: original.options,

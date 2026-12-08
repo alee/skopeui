@@ -1,4 +1,5 @@
 import type {
+  ExtractionAcceptedResponse,
   TimeseriesRequest,
   TimeseriesResponse,
   TimeRange,
@@ -24,8 +25,18 @@ export type DraftTimeseriesRequest = Omit<
   variable_id: string | null;
   selected_area: unknown;
 };
+export type ReleaseProvenance = Pick<
+  ExtractionAcceptedResponse,
+  "release_id" | "declaration_digest"
+>;
+export type AcceptedJob = { job_id: string; provenance: ReleaseProvenance };
+export type SourcedTimeseries = TimeseriesResponse & {
+  provenance: ReleaseProvenance;
+};
+
 export type SavedAnalysisRequest = TimeseriesRequest & {
   time_range: TimeRange;
+  provenance?: ReleaseProvenance;
 };
 
 export function defaultAnalysisOptions(): AnalysisOptions {

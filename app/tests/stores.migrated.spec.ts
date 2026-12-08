@@ -1,3 +1,4 @@
+import { provenanceFixture } from "@/tests/fixtures/page-fixtures";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 
@@ -61,7 +62,12 @@ describe("stores", () => {
     expect(store.defaultApiRequestData.variable_id).toBe("gdd_cotton_annual");
 
     store.setTimeSeries({
-      timeSeries: { x: [1, 2, 3], y: [1, 2, 3], options: { name: "Original" } },
+      timeSeries: {
+        provenance: provenanceFixture,
+        x: [1, 2, 3],
+        y: [1, 2, 3],
+        options: { name: "Original" },
+      },
       numberOfCells: 2,
       area: 2000000,
     });
@@ -80,6 +86,7 @@ describe("stores", () => {
     store.setTemporalRange([416, 418]);
     store.setTimeSeries({
       timeSeries: {
+        provenance: provenanceFixture,
         x: [415, 416, 417, 418, 419],
         y: [1, 2, null, null, 5],
         options: { name: "Original" },
@@ -149,6 +156,7 @@ describe("stores", () => {
     });
 
     store.setResponse({
+      provenance: provenanceFixture,
       summary_stats: [{ name: "Original", stdev: 2, mean: 3, median: 3 }],
       series: [
         {

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "TimeseriesContracts",
-  "x-skope-generated-from": "openskope/skope-api OpenAPI components",
+  "x-skope-generated-from": "openskope/skope-api@cab859a86910f096ec3ac119800744b6f448314f OpenAPI components",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -50,12 +50,25 @@
           "type": "array"
         },
         "selected_area": {
-          "anyOf": [
+          "discriminator": {
+            "mapping": {
+              "Feature": "#/$defs/SkopeFeatureModel",
+              "FeatureCollection": "#/$defs/SkopeFeatureCollectionModel",
+              "MultiPolygon": "#/$defs/SkopeMultiPolygonModel",
+              "Point": "#/$defs/SkopePointModel",
+              "Polygon": "#/$defs/SkopePolygonModel"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
             {
               "$ref": "#/$defs/SkopePointModel"
             },
             {
               "$ref": "#/$defs/SkopePolygonModel"
+            },
+            {
+              "$ref": "#/$defs/SkopeMultiPolygonModel"
             },
             {
               "$ref": "#/$defs/SkopeFeatureModel"
@@ -216,210 +229,6 @@
       "title": "NoSmoother",
       "type": "object"
     },
-    "SkopePointModel": {
-      "example": {
-        "coordinates": [
-          -120,
-          42.5
-        ],
-        "type": "Point"
-      },
-      "properties": {
-        "bbox": {
-          "anyOf": [
-            {
-              "maxItems": 4,
-              "minItems": 4,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "maxItems": 6,
-              "minItems": 6,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Bbox"
-        },
-        "coordinates": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Position2D"
-            },
-            {
-              "$ref": "#/$defs/Position3D"
-            }
-          ],
-          "title": "Coordinates"
-        },
-        "type": {
-          "const": "Point",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type",
-        "coordinates"
-      ],
-      "title": "SkopePointModel",
-      "type": "object"
-    },
-    "Position2D": {
-      "maxItems": 2,
-      "minItems": 2,
-      "prefixItems": [
-        {
-          "title": "Longitude",
-          "type": "number"
-        },
-        {
-          "title": "Latitude",
-          "type": "number"
-        }
-      ],
-      "type": "array"
-    },
-    "Position3D": {
-      "maxItems": 3,
-      "minItems": 3,
-      "prefixItems": [
-        {
-          "title": "Longitude",
-          "type": "number"
-        },
-        {
-          "title": "Latitude",
-          "type": "number"
-        },
-        {
-          "title": "Altitude",
-          "type": "number"
-        }
-      ],
-      "type": "array"
-    },
-    "SkopePolygonModel": {
-      "properties": {
-        "bbox": {
-          "anyOf": [
-            {
-              "maxItems": 4,
-              "minItems": 4,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "maxItems": 6,
-              "minItems": 6,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Bbox"
-        },
-        "coordinates": {
-          "items": {
-            "items": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Position2D"
-                },
-                {
-                  "$ref": "#/$defs/Position3D"
-                }
-              ]
-            },
-            "minItems": 4,
-            "type": "array"
-          },
-          "title": "Coordinates",
-          "type": "array"
-        },
-        "type": {
-          "const": "Polygon",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type",
-        "coordinates"
-      ],
-      "title": "SkopePolygonModel",
-      "type": "object"
-    },
     "SkopeFeatureModel": {
       "properties": {
         "bbox": {
@@ -475,46 +284,23 @@
           "title": "Bbox"
         },
         "geometry": {
-          "anyOf": [
+          "discriminator": {
+            "mapping": {
+              "MultiPolygon": "#/$defs/MultiPolygon",
+              "Point": "#/$defs/Point",
+              "Polygon": "#/$defs/Polygon"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
             {
-              "discriminator": {
-                "mapping": {
-                  "GeometryCollection": "#/$defs/GeometryCollection",
-                  "LineString": "#/$defs/LineString",
-                  "MultiLineString": "#/$defs/MultiLineString",
-                  "MultiPoint": "#/$defs/MultiPoint",
-                  "MultiPolygon": "#/$defs/MultiPolygon",
-                  "Point": "#/$defs/Point",
-                  "Polygon": "#/$defs/Polygon"
-                },
-                "propertyName": "type"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/$defs/Point"
-                },
-                {
-                  "$ref": "#/$defs/MultiPoint"
-                },
-                {
-                  "$ref": "#/$defs/LineString"
-                },
-                {
-                  "$ref": "#/$defs/MultiLineString"
-                },
-                {
-                  "$ref": "#/$defs/Polygon"
-                },
-                {
-                  "$ref": "#/$defs/MultiPolygon"
-                },
-                {
-                  "$ref": "#/$defs/GeometryCollection"
-                }
-              ]
+              "$ref": "#/$defs/Point"
             },
             {
-              "type": "null"
+              "$ref": "#/$defs/Polygon"
+            },
+            {
+              "$ref": "#/$defs/MultiPolygon"
             }
           ],
           "title": "Geometry"
@@ -543,9 +329,6 @@
               "type": "object"
             },
             {
-              "$ref": "#/$defs/BaseModel"
-            },
-            {
               "type": "null"
             }
           ],
@@ -563,366 +346,6 @@
         "properties"
       ],
       "title": "SkopeFeatureModel",
-      "type": "object"
-    },
-    "GeometryCollection": {
-      "description": "GeometryCollection Model",
-      "properties": {
-        "bbox": {
-          "anyOf": [
-            {
-              "maxItems": 4,
-              "minItems": 4,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "maxItems": 6,
-              "minItems": 6,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Bbox"
-        },
-        "geometries": {
-          "items": {
-            "discriminator": {
-              "mapping": {
-                "GeometryCollection": "#/$defs/GeometryCollection",
-                "LineString": "#/$defs/LineString",
-                "MultiLineString": "#/$defs/MultiLineString",
-                "MultiPoint": "#/$defs/MultiPoint",
-                "MultiPolygon": "#/$defs/MultiPolygon",
-                "Point": "#/$defs/Point",
-                "Polygon": "#/$defs/Polygon"
-              },
-              "propertyName": "type"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/$defs/Point"
-              },
-              {
-                "$ref": "#/$defs/MultiPoint"
-              },
-              {
-                "$ref": "#/$defs/LineString"
-              },
-              {
-                "$ref": "#/$defs/MultiLineString"
-              },
-              {
-                "$ref": "#/$defs/Polygon"
-              },
-              {
-                "$ref": "#/$defs/MultiPolygon"
-              },
-              {
-                "$ref": "#/$defs/GeometryCollection"
-              }
-            ]
-          },
-          "title": "Geometries",
-          "type": "array"
-        },
-        "type": {
-          "const": "GeometryCollection",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type",
-        "geometries"
-      ],
-      "title": "GeometryCollection",
-      "type": "object"
-    },
-    "LineString": {
-      "description": "LineString Model",
-      "properties": {
-        "bbox": {
-          "anyOf": [
-            {
-              "maxItems": 4,
-              "minItems": 4,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "maxItems": 6,
-              "minItems": 6,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Bbox"
-        },
-        "coordinates": {
-          "items": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/Position2D"
-              },
-              {
-                "$ref": "#/$defs/Position3D"
-              }
-            ]
-          },
-          "minItems": 2,
-          "title": "Coordinates",
-          "type": "array"
-        },
-        "type": {
-          "const": "LineString",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type",
-        "coordinates"
-      ],
-      "title": "LineString",
-      "type": "object"
-    },
-    "MultiLineString": {
-      "description": "MultiLineString Model",
-      "properties": {
-        "bbox": {
-          "anyOf": [
-            {
-              "maxItems": 4,
-              "minItems": 4,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "maxItems": 6,
-              "minItems": 6,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Bbox"
-        },
-        "coordinates": {
-          "items": {
-            "items": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Position2D"
-                },
-                {
-                  "$ref": "#/$defs/Position3D"
-                }
-              ]
-            },
-            "minItems": 2,
-            "type": "array"
-          },
-          "title": "Coordinates",
-          "type": "array"
-        },
-        "type": {
-          "const": "MultiLineString",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type",
-        "coordinates"
-      ],
-      "title": "MultiLineString",
-      "type": "object"
-    },
-    "MultiPoint": {
-      "description": "MultiPoint Model",
-      "properties": {
-        "bbox": {
-          "anyOf": [
-            {
-              "maxItems": 4,
-              "minItems": 4,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "maxItems": 6,
-              "minItems": 6,
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Bbox"
-        },
-        "coordinates": {
-          "items": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/Position2D"
-              },
-              {
-                "$ref": "#/$defs/Position3D"
-              }
-            ]
-          },
-          "title": "Coordinates",
-          "type": "array"
-        },
-        "type": {
-          "const": "MultiPoint",
-          "title": "Type",
-          "type": "string"
-        }
-      },
-      "required": [
-        "type",
-        "coordinates"
-      ],
-      "title": "MultiPoint",
       "type": "object"
     },
     "MultiPolygon": {
@@ -1013,6 +436,40 @@
       ],
       "title": "MultiPolygon",
       "type": "object"
+    },
+    "Position2D": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "title": "Longitude",
+          "type": "number"
+        },
+        {
+          "title": "Latitude",
+          "type": "number"
+        }
+      ],
+      "type": "array"
+    },
+    "Position3D": {
+      "maxItems": 3,
+      "minItems": 3,
+      "prefixItems": [
+        {
+          "title": "Longitude",
+          "type": "number"
+        },
+        {
+          "title": "Latitude",
+          "type": "number"
+        },
+        {
+          "title": "Altitude",
+          "type": "number"
+        }
+      ],
+      "type": "array"
     },
     "Point": {
       "description": "Point Model",
@@ -1179,11 +636,6 @@
       "title": "Polygon",
       "type": "object"
     },
-    "BaseModel": {
-      "properties": {},
-      "title": "BaseModel",
-      "type": "object"
-    },
     "SkopeFeatureCollectionModel": {
       "properties": {
         "bbox": {
@@ -1240,7 +692,7 @@
         },
         "features": {
           "items": {
-            "$ref": "#/$defs/Feature"
+            "$ref": "#/$defs/SkopeFeatureModel"
           },
           "title": "Features",
           "type": "array"
@@ -1258,8 +710,7 @@
       "title": "SkopeFeatureCollectionModel",
       "type": "object"
     },
-    "Feature": {
-      "description": "Feature Model",
+    "SkopeMultiPolygonModel": {
       "properties": {
         "bbox": {
           "anyOf": [
@@ -1313,95 +764,208 @@
           ],
           "title": "Bbox"
         },
-        "geometry": {
-          "anyOf": [
-            {
-              "discriminator": {
-                "mapping": {
-                  "GeometryCollection": "#/$defs/GeometryCollection",
-                  "LineString": "#/$defs/LineString",
-                  "MultiLineString": "#/$defs/MultiLineString",
-                  "MultiPoint": "#/$defs/MultiPoint",
-                  "MultiPolygon": "#/$defs/MultiPolygon",
-                  "Point": "#/$defs/Point",
-                  "Polygon": "#/$defs/Polygon"
-                },
-                "propertyName": "type"
+        "coordinates": {
+          "items": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Position2D"
+                  },
+                  {
+                    "$ref": "#/$defs/Position3D"
+                  }
+                ]
               },
-              "oneOf": [
-                {
-                  "$ref": "#/$defs/Point"
-                },
-                {
-                  "$ref": "#/$defs/MultiPoint"
-                },
-                {
-                  "$ref": "#/$defs/LineString"
-                },
-                {
-                  "$ref": "#/$defs/MultiLineString"
-                },
-                {
-                  "$ref": "#/$defs/Polygon"
-                },
-                {
-                  "$ref": "#/$defs/MultiPolygon"
-                },
-                {
-                  "$ref": "#/$defs/GeometryCollection"
-                }
-              ]
+              "minItems": 4,
+              "type": "array"
             },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Geometry"
-        },
-        "id": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "number"
-            },
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Id"
-        },
-        "properties": {
-          "anyOf": [
-            {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            {
-              "$ref": "#/$defs/BaseModel"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Properties"
+            "type": "array"
+          },
+          "title": "Coordinates",
+          "type": "array"
         },
         "type": {
-          "const": "Feature",
+          "const": "MultiPolygon",
           "title": "Type",
           "type": "string"
         }
       },
       "required": [
         "type",
-        "geometry",
-        "properties"
+        "coordinates"
       ],
-      "title": "Feature",
+      "title": "SkopeMultiPolygonModel",
+      "type": "object"
+    },
+    "SkopePointModel": {
+      "example": {
+        "coordinates": [
+          -120,
+          42.5
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 6,
+              "minItems": 6,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bbox"
+        },
+        "coordinates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Position2D"
+            },
+            {
+              "$ref": "#/$defs/Position3D"
+            }
+          ],
+          "title": "Coordinates"
+        },
+        "type": {
+          "const": "Point",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "coordinates"
+      ],
+      "title": "SkopePointModel",
+      "type": "object"
+    },
+    "SkopePolygonModel": {
+      "properties": {
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 6,
+              "minItems": 6,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bbox"
+        },
+        "coordinates": {
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Position2D"
+                },
+                {
+                  "$ref": "#/$defs/Position3D"
+                }
+              ]
+            },
+            "minItems": 4,
+            "type": "array"
+          },
+          "title": "Coordinates",
+          "type": "array"
+        },
+        "type": {
+          "const": "Polygon",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "coordinates"
+      ],
+      "title": "SkopePolygonModel",
       "type": "object"
     },
     "TimeRange": {
@@ -1509,7 +1073,7 @@
     "TimeseriesAnalyzeRequest": {
       "properties": {
         "extraction_id": {
-          "description": "Job ID from POST /v3/timeseries/extract",
+          "description": "Job ID from POST /timeseries/extract",
           "title": "Extraction Id",
           "type": "string"
         },
@@ -1570,7 +1134,7 @@
     "TimeseriesResponse": {
       "properties": {
         "area": {
-          "description": "Area of cells in selected area in square meters",
+          "description": "Area of the selected area overlapping the dataset, in square meters",
           "title": "Area",
           "type": "number"
         },
@@ -1579,7 +1143,7 @@
           "type": "string"
         },
         "n_cells": {
-          "description": "Number of cells in selected area",
+          "description": "Number of dataset cells the selected area selects",
           "title": "N Cells",
           "type": "integer"
         },

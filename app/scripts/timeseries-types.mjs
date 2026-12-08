@@ -7,7 +7,7 @@ import { compile } from "json-schema-to-typescript";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONTRACT = resolve(HERE, "../contracts/timeseries.schema.json");
 const TYPES = resolve(HERE, "../types/timeseries.ts");
-const GENERATED_FROM = "openskope/skope-api OpenAPI components";
+const REVISION = resolve(HERE, "../contracts/skope-api.revision");
 const MODELS = [
   "TimeseriesRequest",
   "TimeseriesAnalyzeRequest",
@@ -42,7 +42,7 @@ function prepare(node, definition = false) {
   );
 }
 
-export function contractFromOpenapi(openapi) {
+export function contractFromOpenapi(openapi, revision) {
   const definitions = {};
   function include(name) {
     if (definitions[name]) return;
@@ -59,7 +59,7 @@ export function contractFromOpenapi(openapi) {
     JSON.stringify({
       $schema: "https://json-schema.org/draft/2020-12/schema",
       title: "TimeseriesContracts",
-      "x-skope-generated-from": GENERATED_FROM,
+      "x-skope-generated-from": `openskope/skope-api@${revision} OpenAPI components`,
       type: "object",
       additionalProperties: false,
       properties: Object.fromEntries(
@@ -70,8 +70,8 @@ export function contractFromOpenapi(openapi) {
   );
 }
 
-export async function generateTimeseriesTypes() {
-  const schema = JSON.parse(await readFile(CONTRACT, "utf8"));
+export async function generateTimeseriesTypes(schema) {
+  schema ??= JSON.parse(await readFile(CONTRACT, "utf8"));
   const prepared = { ...prepare(schema), title: "TimeseriesContracts" };
   // OpenAPI discriminators require their tag even when a standalone model
   // supplies a default. Preserve that requirement in TypeScript unions.
@@ -99,14 +99,32 @@ export async function generateTimeseriesTypes() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [openapiPath, ...extra] = process.argv.slice(2);
-  if (extra.length)
-    throw new Error("Usage: npm run types:timeseries -- [openapi.json]");
+  const args = process.argv.slice(2);
+  const check = args[0] === "--check";
+  if (check) args.shift();
+  const [openapiPath, ...extra] = args;
+  if (extra.length || (check && !openapiPath))
+    throw new Error("Usage: timeseries-types.mjs [--check] [openapi.json]");
   if (openapiPath) {
     const schema = contractFromOpenapi(
       JSON.parse(await readFile(openapiPath, "utf8")),
+      (await readFile(REVISION, "utf8")).trim(),
     );
-    await writeFile(CONTRACT, JSON.stringify(schema, null, 2) + "\n");
+    const outputs = [
+      [CONTRACT, JSON.stringify(schema, null, 2) + "\n"],
+      [TYPES, await generateTimeseriesTypes(schema)],
+    ];
+    for (const [path, expected] of outputs) {
+      if (check) {
+        if ((await readFile(path, "utf8")) !== expected)
+          throw new Error(
+            `Contract drift in ${path}. Run make update-api-contract.`,
+          );
+      } else {
+        await writeFile(path, expected);
+      }
+    }
+  } else {
+    await writeFile(TYPES, await generateTimeseriesTypes());
   }
-  await writeFile(TYPES, await generateTimeseriesTypes());
 }

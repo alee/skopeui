@@ -7,7 +7,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(
   readFileSync(
-    resolve(HERE, "../contracts/metadata-1.0.0.schema.json"),
+    resolve(HERE, "../contracts/metadata-1.1.0.schema.json"),
     "utf8",
   ),
 );
@@ -39,5 +39,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`${url} does not match the schema:\n${errors.join("\n")}`);
     process.exit(1);
   }
-  console.log(`${url} matches the /metadata 1.0.0 schema.`);
+  console.log(`${url} matches the /metadata 1.1.0 schema.`);
 }

@@ -7,6 +7,8 @@ import type {
   AnalysisOptions,
   DraftTimeseriesRequest,
   SavedAnalysisRequest,
+  ReleaseProvenance,
+  SourcedTimeseries,
 } from "@/types/api";
 import { defineStore } from "pinia";
 import { useDatasetStore } from "@/stores/dataset";
@@ -16,7 +18,10 @@ import { yearOfTimestep } from "@/utils/timeAxis";
 
 import type { AnalysisFormDraft } from "@/types/analysis";
 
-const EMPTY_RESPONSE: TimeseriesResponse = {
+const EMPTY_RESPONSE: TimeseriesResponse & {
+  provenance: ReleaseProvenance | null;
+} = {
+  provenance: null,
   area: 0,
   n_cells: 1,
   series: [],
@@ -48,6 +53,7 @@ export const useAnalysisStore = defineStore("analysis", {
     hasCurrentResult(): boolean {
       return (
         this.completedRequest != null &&
+        !!this.response.provenance &&
         useDatasetStore().timeSeriesRequestStatus.status === "success" &&
         stableJson(this.completedRequest) === stableJson(this.requestData)
       );
@@ -67,7 +73,7 @@ export const useAnalysisStore = defineStore("analysis", {
       this.setRequestData(requestData);
       this.clear();
     },
-    setResponse(response: TimeseriesResponse, request?: TimeseriesRequest) {
+    setResponse(response: SourcedTimeseries, request?: TimeseriesRequest) {
       this.response = response;
       this.completedRequest = request?.time_range
         ? (JSON.parse(JSON.stringify(request)) as SavedAnalysisRequest)

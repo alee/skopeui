@@ -102,7 +102,12 @@ describe("time axis steps", () => {
   });
 
   it("lists every year of a regular annual axis", () => {
-    const years = axisYears({ ...annual, origin: "0103", end: "0106" });
+    const years = axisYears({
+      ...annual,
+      origin: "0103",
+      end: "0106",
+      count: 4,
+    });
     expect(years).toEqual([103, 104, 105, 106]);
   });
 
@@ -111,9 +116,9 @@ describe("time axis steps", () => {
       ...annual,
       kind: "enumerated",
       step: null,
-      values: ["1900", "1950", "2000"],
+      values: ["1900", "1950", "1997"],
     });
-    expect(years).toEqual([1900, 1950, 2000]);
+    expect(years).toEqual([1900, 1950, 1997]);
   });
 
   it("steps along the axis within the selected range", () => {
